@@ -1,0 +1,1997 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { User } from 'firebase/auth';
+import {
+  CalendarRange,
+  Check,
+  Cloud,
+  Download,
+  FileSpreadsheet,
+  Flower2,
+  KeyRound,
+  Landmark,
+  LayoutDashboard,
+  Loader2,
+  LogOut,
+  Menu,
+  Plus,
+  Printer,
+  ReceiptText,
+  RotateCcw,
+  Save,
+  ShoppingBag,
+  Truck,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
+import { CashLedgerView } from './components/CashLedgerView';
+import { CloudConflictInfo, CloudSaveModal } from './components/CloudSaveModal';
+import { DailyReportView } from './components/DailyReportView';
+import { ExpensesView } from './components/ExpensesView';
+import { KarachiShipmentsView } from './components/KarachiShipmentsView';
+import { LoginGate } from './components/LoginGate';
+import {
+  AddPartyModal,
+  ChangePasswordModal,
+  ConfirmActionModal,
+  NewDepositModal,
+  NewExpenseModal,
+  NewKarachiShipmentModal,
+  NewPurchaseModal,
+  NewSaleModal,
+  NewWastageModal,
+  ReceivePaymentModal,
+} from './components/Modals';
+import { MonthlyReportView } from './components/MonthlyReportView';
+import { OverviewView } from './components/OverviewView';
+import { PartiesView } from './components/PartiesView';
+import { PrintCenterView } from './components/PrintCenterView';
+import { PrintPreviewModal } from './components/PrintPreviewModal';
+import { ProofViewerModal, ProofViewerTarget } from './components/ProofAttachmentControls';
+import { ResetAction, ResetLedgerModal } from './components/ResetLedgerModal';
+import { SalesRegisterView } from './components/SalesRegisterView';
+import { StockPurchasesView } from './components/StockPurchasesView';
+import { DECEMBER_2026_SEED } from './data/december2026Seed';
+import { formatCloudErrorMessage } from './firebase';
+import {
+  clearCloudSyncCache,
+  CloudLedgerMeta,
+  fetchCloudLedgerMeta,
+  loadCloudLedger,
+  saveCloudLedger,
+  signInWithGoogleCloud,
+  signOutGoogleCloud,
+  statesDifferMaterially,
+  subscribeCloudAuth,
+  updateCloudAutoSync,
+} from './services/cloudLedger';
+import {
+  AuthStatus,
+  clearSessionToken,
+  deleteProofImage,
+  fetchAuthStatus,
+  hasSessionToken,
+  loadLedgerState,
+  normalizeLedgerState,
+  parseLedgerBackup,
+  resetToDecemberSeed,
+  saveLedgerState,
+  setOnUnauthorized,
+  uploadProofImage,
+} from './services/ledgerApi';
+import {
+  DepositEntry,
+  ExpenseEntry,
+  KarachiShipment,
+  LedgerState,
+  Party,
+  PartyPayment,
+  ProofAttachment,
+  PurchaseRecord,
+  SaleRecord,
+  WastageEntry,
+} from './types/ledger';
+import {
+  CsvImportSummary,
+  formatDisplayDate,
+  formatNumber,
+  formatPKR,
+  getAllActiveDates,
+} from './utils/ledgerEngine';
+import { buildKarachiShipmentFromSale, isKarachiBillSale } from './utils/cashLedgerSync';
+import { PrintDocument, triggerIframePrint } from './utils/printHelper';
+
+type NavTab =
+  | 'overview'
+  | 'cash'
+  | 'sales'
+  | 'parties'
+  | 'stock'
+  | 'karachi'
+  | 'expenses'
+  | 'reports'
+  | 'monthly'
+  | 'print';
+
+const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'cash', label: 'Cash Ledger & Deposits', icon: Landmark },
+  { id: 'sales', label: 'Sales & Billing', icon: ShoppingBag },
+  { id: 'parties', label: 'Parties & Debtors', icon: Users },
+  { id: 'stock', label: 'Stock & Purchases', icon: Flower2 },
+  { id: 'karachi', label: 'Shipments to Karachi', icon: Truck },
+  { id: 'expenses', label: 'Expenses', icon: ReceiptText },
+  { id: 'reports', label: 'Daily Report & CSV', icon: FileSpreadsheet },
+  { id: 'monthly', label: 'Monthly Report', icon: CalendarRange },
+  { id: 'print', label: 'Print Reports', icon: Printer },
+];
+
+export default function App() {
+  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
+  const [state, setState] = useState<LedgerState | null>(null);
+  const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [workingDate, setWorkingDate] = useState<string>('2026-12-04');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  const [printDoc, setPrintDoc] = useState<PrintDocument | null>(null);
+  const printHandlerRef = useRef<(() => void) | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
+
+  // Firebase Cloud persistence states
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudAuthReady, setCloudAuthReady] = useState(false);
+  const [cloudMeta, setCloudMeta] = useState<CloudLedgerMeta | null>(null);
+  const [cloudAutoSync, setCloudAutoSync] = useState(true);
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [showCloudModal, setShowCloudModal] = useState(false);
+  const [cloudConflict, setCloudConflict] = useState<CloudConflictInfo | null>(null);
+  const cloudUserRef = useRef<User | null>(null);
+  const cloudAutoSyncRef = useRef(true);
+  const cloudConflictRef = useRef<CloudConflictInfo | null>(null);
+  const cloudDebounceRef = useRef<number | null>(null);
+  const reconciledUidRef = useRef<string | null>(null);
+  const stateRef = useRef<LedgerState | null>(null);
+
+  useEffect(() => {
+    cloudUserRef.current = cloudUser;
+  }, [cloudUser]);
+
+  useEffect(() => {
+    cloudAutoSyncRef.current = cloudAutoSync;
+  }, [cloudAutoSync]);
+
+  useEffect(() => {
+    cloudConflictRef.current = cloudConflict;
+  }, [cloudConflict]);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  const openPrintReport = useCallback((doc: PrintDocument) => {
+    setPrintDoc(doc);
+    triggerIframePrint(doc.html);
+  }, []);
+
+  const registerPrintHandler = useCallback((handler: () => void) => {
+    printHandlerRef.current = handler;
+  }, []);
+
+  // Modal states
+  const [showNewSale, setShowNewSale] = useState(false);
+  const [editingSale, setEditingSale] = useState<SaleRecord | null>(null);
+  const [paymentModalPartyId, setPaymentModalPartyId] = useState<string | undefined | null>(null);
+  const [editingPayment, setEditingPayment] = useState<PartyPayment | null>(null);
+  const [showNewDeposit, setShowNewDeposit] = useState(false);
+  const [editingDeposit, setEditingDeposit] = useState<DepositEntry | null>(null);
+  const [showNewExpense, setShowNewExpense] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<ExpenseEntry | null>(null);
+  const [showNewPurchase, setShowNewPurchase] = useState(false);
+  const [editingPurchase, setEditingPurchase] = useState<PurchaseRecord | null>(null);
+  const [showLogWastage, setShowLogWastage] = useState(false);
+  const [karachiModalVarietyId, setKarachiModalVarietyId] = useState<string | undefined | null>(null);
+  const [showAddParty, setShowAddParty] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [proofViewer, setProofViewer] = useState<ProofViewerTarget | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
+
+  useEffect(() => {
+    setOnUnauthorized(() => {
+      setState(null);
+      setShowResetModal(false);
+      setShowCloudModal(false);
+      setCloudConflict(null);
+      setProofViewer(null);
+      setEditingSale(null);
+      setEditingPayment(null);
+      setEditingDeposit(null);
+      setEditingExpense(null);
+      setEditingPurchase(null);
+      reconciledUidRef.current = null;
+      if (cloudDebounceRef.current) {
+        window.clearTimeout(cloudDebounceRef.current);
+        cloudDebounceRef.current = null;
+      }
+      setAuthStatus((prev) =>
+        prev
+          ? { ...prev, authenticated: false }
+          : { configured: true, mode: 'claimed', authenticated: false }
+      );
+    });
+
+    let active = true;
+    fetchAuthStatus()
+      .then((status) => {
+        if (active) setAuthStatus(status);
+      })
+      .catch(() => {
+        if (active) {
+          setAuthStatus({ configured: false, mode: 'unclaimed', authenticated: false });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 3200);
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeCloudAuth((user) => {
+      setCloudUser(user);
+      setCloudAuthReady(true);
+      if (!user) {
+        setCloudMeta(null);
+        setCloudConflict(null);
+        reconciledUidRef.current = null;
+        if (cloudDebounceRef.current) {
+          window.clearTimeout(cloudDebounceRef.current);
+          cloudDebounceRef.current = null;
+        }
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  const scheduleCloudAutoSave = useCallback(
+    (nextState: LedgerState) => {
+      const user = cloudUserRef.current;
+      if (!user || !user.emailVerified || !cloudAutoSyncRef.current || cloudConflictRef.current) {
+        return;
+      }
+      if (cloudDebounceRef.current) {
+        window.clearTimeout(cloudDebounceRef.current);
+      }
+      const targetUid = user.uid;
+      cloudDebounceRef.current = window.setTimeout(() => {
+        cloudDebounceRef.current = null;
+        const activeUser = cloudUserRef.current;
+        if (
+          !activeUser ||
+          activeUser.uid !== targetUid ||
+          !cloudAutoSyncRef.current ||
+          cloudConflictRef.current
+        ) {
+          return;
+        }
+        void saveCloudLedger(targetUid, nextState, { autoSync: cloudAutoSyncRef.current })
+          .then((res) => {
+            setCloudMeta(res.meta);
+          })
+          .catch((err) => {
+            showToast(formatCloudErrorMessage(err));
+          });
+      }, 1200);
+    },
+    [showToast]
+  );
+
+  const reconcileCloudForUser = useCallback(
+    async (user: User, localSnapshot: LedgerState, uploadIfEmpty: boolean) => {
+      if (!user.emailVerified) {
+        showToast('Please use a verified Google account for Cloud Save.');
+        return;
+      }
+      setCloudBusy(true);
+      try {
+        const meta = await fetchCloudLedgerMeta(user.uid);
+        if (!meta) {
+          setCloudMeta(null);
+          if (uploadIfEmpty) {
+            const res = await saveCloudLedger(user.uid, localSnapshot, {
+              autoSync: cloudAutoSyncRef.current,
+              forceFull: true,
+            });
+            setCloudMeta(res.meta);
+            showToast('Connected · All ledger data saved to Cloud');
+          }
+          return;
+        }
+
+        setCloudMeta(meta);
+        setCloudAutoSync(meta.autoSync);
+
+        const normalizedSeed = normalizeLedgerState(DECEMBER_2026_SEED);
+        const localIsDefaultSeed = !statesDifferMaterially(localSnapshot, normalizedSeed);
+        const cloudTime = Date.parse(meta.savedAtIso || '') || 0;
+        const localTime = Date.parse(localSnapshot.updatedAt || '') || 0;
+
+        const loaded = await loadCloudLedger(user.uid);
+        if (!loaded) return;
+
+        if (!statesDifferMaterially(loaded.state, localSnapshot)) {
+          setCloudMeta(loaded.meta);
+          if (uploadIfEmpty) {
+            showToast('Connected · Ledger is already synced with Cloud');
+          }
+          return;
+        }
+
+        if (localIsDefaultSeed || cloudTime > localTime) {
+          await saveLedgerState(loaded.state);
+          setState(loaded.state);
+          setCloudMeta(loaded.meta);
+          const dates = getAllActiveDates(loaded.state);
+          if (dates.length > 0) setWorkingDate(dates[dates.length - 1]);
+          showToast('Restored your saved ledger from Cloud');
+        } else {
+          setCloudConflict({ cloudMeta: loaded.meta, localState: localSnapshot });
+          setShowCloudModal(true);
+        }
+      } catch (err) {
+        showToast(formatCloudErrorMessage(err));
+      } finally {
+        setCloudBusy(false);
+      }
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    if (!authStatus?.authenticated || !cloudAuthReady || !cloudUser || !state) return;
+    if (reconciledUidRef.current === cloudUser.uid) return;
+    reconciledUidRef.current = cloudUser.uid;
+    void reconcileCloudForUser(cloudUser, state, false);
+  }, [authStatus?.authenticated, cloudAuthReady, cloudUser, state, reconcileCloudForUser]);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated || !hasSessionToken()) return;
+    let active = true;
+    loadLedgerState()
+      .then((loaded) => {
+        if (!active) return;
+        setState(loaded);
+        const dates = getAllActiveDates(loaded);
+        if (dates.length > 0) {
+          setWorkingDate(dates[dates.length - 1]);
+        }
+      })
+      .catch(() => {
+        // Handled by unauthorized handler
+      });
+    return () => {
+      active = false;
+    };
+  }, [authStatus?.authenticated]);
+
+  const commitState = (updater: (prev: LedgerState) => LedgerState, message?: string) => {
+    setState((prev) => {
+      if (!prev) return prev;
+      const next: LedgerState = {
+        ...updater(prev),
+        updatedAt: new Date().toISOString(),
+      };
+      void saveLedgerState(next).catch(() => {
+        showToast('Could not save changes to server');
+      });
+      scheduleCloudAutoSave(next);
+      return next;
+    });
+    if (message) showToast(message);
+  };
+
+  const cleanupProofFile = (proof?: ProofAttachment) => {
+    if (!proof?.id) return;
+    void deleteProofImage(proof.id).catch(() => {
+      // Non-fatal server file cleanup
+    });
+  };
+
+  const attachDepositProof = async (deposit: DepositEntry, file: File) => {
+    try {
+      const uploaded = await uploadProofImage(file);
+      const oldProof = deposit.proof;
+      commitState(
+        (prev) => ({
+          ...prev,
+          deposits: prev.deposits.map((d) => (d.id === deposit.id ? { ...d, proof: uploaded } : d)),
+        }),
+        'Proof picture attached'
+      );
+      if (oldProof && oldProof.id !== uploaded.id) cleanupProofFile(oldProof);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not attach proof picture');
+    }
+  };
+
+  const viewDepositProof = (deposit: DepositEntry) => {
+    if (!deposit.proof) return;
+    setProofViewer({
+      title: `${deposit.channel} · ${deposit.mode}`,
+      subtitle: `${formatDisplayDate(deposit.date)} · ${formatPKR(deposit.amount)}${
+        deposit.reference ? ` · Ref: ${deposit.reference}` : ''
+      }`,
+      proof: deposit.proof,
+      onReplace: (next) => {
+        commitState((prev) => ({
+          ...prev,
+          deposits: prev.deposits.map((d) => (d.id === deposit.id ? { ...d, proof: next } : d)),
+        }));
+        setProofViewer((prev) => (prev ? { ...prev, proof: next } : null));
+      },
+      onRemove: () => {
+        commitState(
+          (prev) => ({
+            ...prev,
+            deposits: prev.deposits.map((d) =>
+              d.id === deposit.id ? { ...d, proof: undefined } : d
+            ),
+          }),
+          'Proof picture removed'
+        );
+      },
+    });
+  };
+
+  const attachPaymentProof = async (payment: PartyPayment, file: File) => {
+    try {
+      const uploaded = await uploadProofImage(file);
+      const oldProof = payment.proof;
+      commitState(
+        (prev) => ({
+          ...prev,
+          payments: prev.payments.map((p) => (p.id === payment.id ? { ...p, proof: uploaded } : p)),
+        }),
+        'Proof picture attached'
+      );
+      if (oldProof && oldProof.id !== uploaded.id) cleanupProofFile(oldProof);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not attach proof picture');
+    }
+  };
+
+  const viewPaymentProof = (payment: PartyPayment) => {
+    if (!payment.proof) return;
+    const partyName =
+      payment.partyId === 'unallocated_sync'
+        ? 'Unallocated Debtor Receipt'
+        : state?.parties.find((p) => p.id === payment.partyId)?.name || payment.partyId;
+    setProofViewer({
+      title: `Debtor Receipt · ${partyName}`,
+      subtitle: `${formatDisplayDate(payment.date)} · ${formatPKR(payment.amount)} (${payment.method})`,
+      proof: payment.proof,
+      onReplace: (next) => {
+        commitState((prev) => ({
+          ...prev,
+          payments: prev.payments.map((p) => (p.id === payment.id ? { ...p, proof: next } : p)),
+        }));
+        setProofViewer((prev) => (prev ? { ...prev, proof: next } : null));
+      },
+      onRemove: () => {
+        commitState(
+          (prev) => ({
+            ...prev,
+            payments: prev.payments.map((p) =>
+              p.id === payment.id ? { ...p, proof: undefined } : p
+            ),
+          }),
+          'Proof picture removed'
+        );
+      },
+    });
+  };
+
+  const attachSaleProof = async (sale: SaleRecord, file: File) => {
+    try {
+      const uploaded = await uploadProofImage(file);
+      const oldProof = sale.proof;
+      commitState(
+        (prev) => ({
+          ...prev,
+          sales: prev.sales.map((s) => (s.id === sale.id ? { ...s, proof: uploaded } : s)),
+        }),
+        'Proof picture attached'
+      );
+      if (oldProof && oldProof.id !== uploaded.id) cleanupProofFile(oldProof);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not attach proof picture');
+    }
+  };
+
+  const viewSaleProof = (sale: SaleRecord) => {
+    if (!sale.proof) return;
+    const partyName =
+      state?.parties.find((p) => p.id === sale.partyId)?.name ||
+      (sale.mode === 'cash' ? 'Cash Buyer' : sale.partyId);
+    const gross = sale.lines.reduce((sum, l) => sum + l.units * l.rate, 0);
+    const net = Math.max(0, gross - (sale.discount || 0));
+    setProofViewer({
+      title: `Bill #${sale.billNo} · ${partyName}`,
+      subtitle: `${formatDisplayDate(sale.date)} · ${formatPKR(net)}`,
+      proof: sale.proof,
+      onReplace: (next) => {
+        commitState((prev) => ({
+          ...prev,
+          sales: prev.sales.map((s) => (s.id === sale.id ? { ...s, proof: next } : s)),
+        }));
+        setProofViewer((prev) => (prev ? { ...prev, proof: next } : null));
+      },
+      onRemove: () => {
+        commitState(
+          (prev) => ({
+            ...prev,
+            sales: prev.sales.map((s) => (s.id === sale.id ? { ...s, proof: undefined } : s)),
+          }),
+          'Proof picture removed'
+        );
+      },
+    });
+  };
+
+  const attachExpenseProof = async (expense: ExpenseEntry, file: File) => {
+    try {
+      const uploaded = await uploadProofImage(file);
+      const oldProof = expense.proof;
+      commitState(
+        (prev) => ({
+          ...prev,
+          expenses: prev.expenses.map((e) => (e.id === expense.id ? { ...e, proof: uploaded } : e)),
+        }),
+        'Proof picture attached'
+      );
+      if (oldProof && oldProof.id !== uploaded.id) cleanupProofFile(oldProof);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not attach proof picture');
+    }
+  };
+
+  const viewExpenseProof = (expense: ExpenseEntry) => {
+    if (!expense.proof) return;
+    setProofViewer({
+      title: `Expense · ${expense.category}`,
+      subtitle: `${formatDisplayDate(expense.date)} · ${formatPKR(expense.amount)}`,
+      proof: expense.proof,
+      onReplace: (next) => {
+        commitState((prev) => ({
+          ...prev,
+          expenses: prev.expenses.map((e) => (e.id === expense.id ? { ...e, proof: next } : e)),
+        }));
+        setProofViewer((prev) => (prev ? { ...prev, proof: next } : null));
+      },
+      onRemove: () => {
+        commitState(
+          (prev) => ({
+            ...prev,
+            expenses: prev.expenses.map((e) =>
+              e.id === expense.id ? { ...e, proof: undefined } : e
+            ),
+          }),
+          'Proof picture removed'
+        );
+      },
+    });
+  };
+
+  const handleSaveAllData = useCallback(async () => {
+    if (!state || isSaving) return;
+    setIsSaving(true);
+    try {
+      if (cloudDebounceRef.current) {
+        window.clearTimeout(cloudDebounceRef.current);
+        cloudDebounceRef.current = null;
+      }
+      const stamped: LedgerState = {
+        ...state,
+        updatedAt: new Date().toISOString(),
+      };
+      await saveLedgerState(stamped);
+      setState(stamped);
+
+      const activeUser = cloudUserRef.current;
+      if (activeUser && activeUser.emailVerified && !cloudConflictRef.current) {
+        const res = await saveCloudLedger(activeUser.uid, stamped, {
+          autoSync: cloudAutoSyncRef.current,
+        });
+        setCloudMeta(res.meta);
+        showToast(
+          res.skippedNoChanges
+            ? 'All data saved & already up to date in Cloud'
+            : 'All data saved locally & to Cloud'
+        );
+      } else {
+        showToast('Saved locally · Connect Cloud Save so data survives rebuilds');
+      }
+
+      setJustSaved(true);
+      if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = window.setTimeout(() => setJustSaved(false), 2400);
+    } catch (err) {
+      const msg = formatCloudErrorMessage(err);
+      if (msg !== 'Authentication required') {
+        showToast(msg);
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  }, [state, isSaving, showToast]);
+
+  const handleCloudSignIn = useCallback(async () => {
+    setCloudBusy(true);
+    try {
+      const user = await signInWithGoogleCloud();
+      reconciledUidRef.current = user.uid;
+      setCloudUser(user);
+      const current = stateRef.current;
+      if (current) {
+        await reconcileCloudForUser(user, current, true);
+      }
+    } catch (err) {
+      showToast(formatCloudErrorMessage(err));
+    } finally {
+      setCloudBusy(false);
+    }
+  }, [reconcileCloudForUser, showToast]);
+
+  const handleCloudSignOut = useCallback(async () => {
+    setCloudBusy(true);
+    try {
+      if (cloudDebounceRef.current) {
+        window.clearTimeout(cloudDebounceRef.current);
+        cloudDebounceRef.current = null;
+      }
+      await signOutGoogleCloud();
+      setCloudMeta(null);
+      setCloudConflict(null);
+      reconciledUidRef.current = null;
+      showToast('Signed out of Cloud Save');
+    } catch (err) {
+      showToast(formatCloudErrorMessage(err));
+    } finally {
+      setCloudBusy(false);
+    }
+  }, [showToast]);
+
+  const handleCloudSaveNow = useCallback(async () => {
+    const user = cloudUserRef.current;
+    const current = stateRef.current;
+    if (!user || !current) return;
+    setCloudBusy(true);
+    try {
+      if (cloudDebounceRef.current) {
+        window.clearTimeout(cloudDebounceRef.current);
+        cloudDebounceRef.current = null;
+      }
+      const stamped: LedgerState = {
+        ...current,
+        updatedAt: new Date().toISOString(),
+      };
+      await saveLedgerState(stamped);
+      const res = await saveCloudLedger(user.uid, stamped, {
+        autoSync: cloudAutoSyncRef.current,
+        forceFull: true,
+      });
+      setState(stamped);
+      setCloudMeta(res.meta);
+      setCloudConflict(null);
+      showToast('All ledger data saved permanently to Cloud');
+    } catch (err) {
+      showToast(formatCloudErrorMessage(err));
+    } finally {
+      setCloudBusy(false);
+    }
+  }, [showToast]);
+
+  const handleCloudRestoreNow = useCallback(async () => {
+    const user = cloudUserRef.current;
+    if (!user) return;
+    setCloudBusy(true);
+    try {
+      if (cloudDebounceRef.current) {
+        window.clearTimeout(cloudDebounceRef.current);
+        cloudDebounceRef.current = null;
+      }
+      clearCloudSyncCache();
+      const loaded = await loadCloudLedger(user.uid);
+      if (!loaded) {
+        showToast('No saved cloud ledger found for this account');
+        return;
+      }
+      await saveLedgerState(loaded.state);
+      setState(loaded.state);
+      setCloudMeta(loaded.meta);
+      setCloudAutoSync(loaded.meta.autoSync);
+      setCloudConflict(null);
+      setShowCloudModal(false);
+      const dates = getAllActiveDates(loaded.state);
+      if (dates.length > 0) setWorkingDate(dates[dates.length - 1]);
+      showToast('Restored ledger data from Cloud');
+    } catch (err) {
+      showToast(formatCloudErrorMessage(err));
+    } finally {
+      setCloudBusy(false);
+    }
+  }, [showToast]);
+
+  const handleToggleCloudAutoSync = useCallback(
+    async (next: boolean) => {
+      setCloudAutoSync(next);
+      const user = cloudUserRef.current;
+      if (!user || !cloudMeta) {
+        showToast(next ? 'Auto-save to Cloud enabled' : 'Auto-save to Cloud paused');
+        return;
+      }
+      try {
+        await updateCloudAutoSync(user.uid, next);
+        setCloudMeta((prev) => (prev ? { ...prev, autoSync: next } : prev));
+        showToast(next ? 'Auto-save to Cloud enabled' : 'Auto-save to Cloud paused');
+      } catch (err) {
+        showToast(formatCloudErrorMessage(err));
+      }
+    },
+    [cloudMeta, showToast]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+      if (cloudDebounceRef.current) window.clearTimeout(cloudDebounceRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated || !state) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void handleSaveAllData();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authStatus?.authenticated, state, handleSaveAllData]);
+
+  const handleExportBackup = useCallback(() => {
+    if (!state) return;
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `gulf-lahore-ledger-backup-${workingDate}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Backup JSON exported');
+  }, [state, workingDate, showToast]);
+
+  const handleImportBackupFile = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = parseLedgerBackup(text);
+        setConfirmDialog({
+          title: 'Import Ledger Backup?',
+          message: `Replace current ledger with "${file.name}" (${parsed.parties.length} parties, ${parsed.sales.length} bills, ${parsed.deposits.length} deposits, ${parsed.payments.length} receipts, ${parsed.expenses.length} expenses, ${parsed.karachiShipments.length} Karachi shipments)?`,
+          confirmLabel: 'Import & Save',
+          onConfirm: () => {
+            setConfirmDialog(null);
+            const stamped: LedgerState = {
+              ...parsed,
+              updatedAt: new Date().toISOString(),
+            };
+            void saveLedgerState(stamped)
+              .then(async () => {
+                setState(stamped);
+                const user = cloudUserRef.current;
+                if (user && user.emailVerified && cloudAutoSyncRef.current) {
+                  const res = await saveCloudLedger(user.uid, stamped, {
+                    autoSync: cloudAutoSyncRef.current,
+                    forceFull: true,
+                  });
+                  setCloudMeta(res.meta);
+                  showToast('Ledger backup imported & saved to Cloud');
+                } else {
+                  showToast('Ledger backup imported and saved');
+                }
+              })
+              .catch((err) => {
+                showToast(formatCloudErrorMessage(err));
+              });
+          },
+        });
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Invalid backup file');
+      }
+    },
+    [showToast]
+  );
+
+  const handleExecuteReset = (action: ResetAction) => {
+    if (!state) return;
+    setShowResetModal(false);
+    setProofViewer(null);
+
+    const collectAllProofs = (src: LedgerState): ProofAttachment[] => [
+      ...src.deposits.map((d) => d.proof).filter((p): p is ProofAttachment => Boolean(p)),
+      ...src.sales.map((s) => s.proof).filter((p): p is ProofAttachment => Boolean(p)),
+      ...src.payments.map((p) => p.proof).filter((p): p is ProofAttachment => Boolean(p)),
+      ...src.expenses.map((e) => e.proof).filter((p): p is ProofAttachment => Boolean(p)),
+    ];
+
+    switch (action.scope) {
+      case 'page-cash': {
+        const proofs = state.deposits
+          .map((d) => d.proof)
+          .filter((p): p is ProofAttachment => Boolean(p));
+        commitState(
+          (prev) => ({
+            ...prev,
+            config: action.resetOpeningCash
+              ? { ...prev.config, openingCashBalance: 0 }
+              : prev.config,
+            deposits: [],
+          }),
+          action.resetOpeningCash
+            ? 'Cash Ledger deposits cleared & opening cash reset to 0'
+            : 'All deposits & online transfers cleared'
+        );
+        proofs.forEach(cleanupProofFile);
+        break;
+      }
+      case 'page-sales': {
+        const proofs: ProofAttachment[] = [
+          ...(action.clearBills
+            ? state.sales.map((s) => s.proof).filter((p): p is ProofAttachment => Boolean(p))
+            : []),
+          ...(action.clearReceipts
+            ? state.payments.map((p) => p.proof).filter((p): p is ProofAttachment => Boolean(p))
+            : []),
+        ];
+        commitState(
+          (prev) => ({
+            ...prev,
+            sales: action.clearBills ? [] : prev.sales,
+            payments: action.clearReceipts ? [] : prev.payments,
+          }),
+          action.clearBills && action.clearReceipts
+            ? 'All sale bills & debtor receipts cleared'
+            : action.clearBills
+              ? 'All sale bills cleared'
+              : 'All debtor receipts cleared'
+        );
+        proofs.forEach(cleanupProofFile);
+        break;
+      }
+      case 'page-parties': {
+        commitState(
+          (prev) => ({
+            ...prev,
+            parties: action.removeParties
+              ? []
+              : prev.parties.map((p) => ({ ...p, openingBalance: 0 })),
+          }),
+          action.removeParties
+            ? 'All saved parties removed'
+            : 'All party opening balances reset to PKR 0'
+        );
+        break;
+      }
+      case 'page-stock': {
+        commitState(
+          (prev) => ({
+            ...prev,
+            varieties: action.resetOpeningStock
+              ? prev.varieties.map((v) => ({ ...v, openingStock: 0 }))
+              : prev.varieties,
+            purchases: [],
+            wastage: [],
+          }),
+          action.resetOpeningStock
+            ? 'Purchases, wastage & opening stock reset to 0'
+            : 'All purchases & wastage entries cleared'
+        );
+        break;
+      }
+      case 'page-karachi': {
+        const linkedExpenseIds = new Set(
+          (state.karachiShipments || [])
+            .map((k) => k.linkedExpenseId)
+            .filter((id): id is string => Boolean(id))
+        );
+        const proofs = state.expenses
+          .filter((e) => linkedExpenseIds.has(e.id))
+          .map((e) => e.proof)
+          .filter((p): p is ProofAttachment => Boolean(p));
+        commitState(
+          (prev) => ({
+            ...prev,
+            karachiShipments: [],
+            expenses: prev.expenses.filter((e) => !linkedExpenseIds.has(e.id)),
+          }),
+          'All Karachi shipments cleared & flower stems restored to stock'
+        );
+        proofs.forEach(cleanupProofFile);
+        break;
+      }
+      case 'page-expenses': {
+        const proofs = state.expenses
+          .map((e) => e.proof)
+          .filter((p): p is ProofAttachment => Boolean(p));
+        commitState(
+          (prev) => ({ ...prev, expenses: [] }),
+          'All expense vouchers cleared'
+        );
+        proofs.forEach(cleanupProofFile);
+        break;
+      }
+      case 'page-day': {
+        const targetDate = action.date;
+        const linkedFromDayShipments = new Set(
+          (state.karachiShipments || [])
+            .filter((k) => k.date === targetDate)
+            .map((k) => k.linkedExpenseId)
+            .filter((id): id is string => Boolean(id))
+        );
+        const proofs: ProofAttachment[] = [
+          ...state.deposits
+            .filter((d) => d.date === targetDate)
+            .map((d) => d.proof)
+            .filter((p): p is ProofAttachment => Boolean(p)),
+          ...state.sales
+            .filter((s) => s.date === targetDate)
+            .map((s) => s.proof)
+            .filter((p): p is ProofAttachment => Boolean(p)),
+          ...state.payments
+            .filter((p) => p.date === targetDate)
+            .map((p) => p.proof)
+            .filter((p): p is ProofAttachment => Boolean(p)),
+          ...state.expenses
+            .filter((e) => e.date === targetDate || linkedFromDayShipments.has(e.id))
+            .map((e) => e.proof)
+            .filter((p): p is ProofAttachment => Boolean(p)),
+        ];
+        commitState(
+          (prev) => ({
+            ...prev,
+            deposits: prev.deposits.filter((d) => d.date !== targetDate),
+            sales: prev.sales.filter((s) => s.date !== targetDate),
+            payments: prev.payments.filter((p) => p.date !== targetDate),
+            expenses: prev.expenses.filter(
+              (e) => e.date !== targetDate && !linkedFromDayShipments.has(e.id)
+            ),
+            purchases: prev.purchases.filter((p) => p.date !== targetDate),
+            wastage: prev.wastage.filter((w) => w.date !== targetDate),
+            karachiShipments: (prev.karachiShipments || []).filter((k) => k.date !== targetDate),
+          }),
+          `Cleared all entries for ${formatDisplayDate(targetDate)}`
+        );
+        proofs.forEach(cleanupProofFile);
+        break;
+      }
+      case 'all-zero': {
+        const proofs = collectAllProofs(state);
+        commitState(
+          (prev) => ({
+            ...prev,
+            config: { ...prev.config, openingCashBalance: 0 },
+            varieties: prev.varieties.map((v) => ({ ...v, openingStock: 0 })),
+            parties: action.removeParties
+              ? []
+              : prev.parties.map((p) => ({ ...p, openingBalance: 0 })),
+            sales: [],
+            payments: [],
+            deposits: [],
+            expenses: [],
+            purchases: [],
+            wastage: [],
+            karachiShipments: [],
+          }),
+          action.removeParties
+            ? 'All pages & saved parties reset to zero'
+            : 'All pages reset to zero (party names kept at PKR 0)'
+        );
+        proofs.forEach(cleanupProofFile);
+        break;
+      }
+      case 'restore-seed': {
+        const proofs = collectAllProofs(state);
+        void resetToDecemberSeed()
+          .then((fresh) => {
+            const stamped: LedgerState = {
+              ...fresh,
+              updatedAt: new Date().toISOString(),
+            };
+            setState(stamped);
+            scheduleCloudAutoSave(stamped);
+            const dates = getAllActiveDates(stamped);
+            if (dates.length > 0) setWorkingDate(dates[dates.length - 1]);
+            proofs.forEach(cleanupProofFile);
+            showToast('Restored December 2026 baseline ledger');
+          })
+          .catch(() => {
+            showToast('Failed to restore baseline ledger');
+          });
+        break;
+      }
+    }
+    setEditingSale(null);
+    setEditingPayment(null);
+    setEditingDeposit(null);
+    setEditingExpense(null);
+    setEditingPurchase(null);
+  };
+
+  const handleLockSession = () => {
+    clearSessionToken();
+    setState(null);
+    setShowResetModal(false);
+    setShowCloudModal(false);
+    setCloudConflict(null);
+    setProofViewer(null);
+    setEditingSale(null);
+    setEditingPayment(null);
+    setEditingDeposit(null);
+    setEditingExpense(null);
+    setEditingPurchase(null);
+    reconciledUidRef.current = null;
+    if (cloudDebounceRef.current) {
+      window.clearTimeout(cloudDebounceRef.current);
+      cloudDebounceRef.current = null;
+    }
+    setAuthStatus((prev) =>
+      prev
+        ? { ...prev, authenticated: false }
+        : { configured: true, mode: 'claimed', authenticated: false }
+    );
+  };
+
+  if (!authStatus) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-100">
+        <div className="text-center">
+          <p className="font-display text-lg font-semibold text-white">
+            Gulf International Traders
+          </p>
+          <p className="mt-1 text-xs text-slate-400">Checking session security...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authStatus.authenticated || !hasSessionToken()) {
+    return (
+      <LoginGate
+        authStatus={authStatus}
+        onAuthenticated={(nextStatus) => setAuthStatus(nextStatus)}
+      />
+    );
+  }
+
+  if (!state) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-100">
+        <div className="text-center">
+          <p className="font-display text-lg font-semibold text-white">
+            Gulf International Traders
+          </p>
+          <p className="mt-1 text-xs text-slate-400">Loading Lahore Branch Ledger...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const activeNavItem = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
+  const nextPartySrNo =
+    state.parties
+      .filter((p) => p.type === 'credit')
+      .reduce((m, p) => Math.max(m, p.srNo), 100) + 1;
+
+  return (
+    <div className="flex min-h-screen bg-slate-950 text-slate-100">
+      {/* Mobile Sidebar Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-30 bg-slate-950/75 lg:hidden"
+        />
+      )}
+
+      {/* Left Sidebar Rail */}
+      <aside
+        className={`no-print fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-800 bg-slate-900 text-slate-100 transition-transform lg:static lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5">
+          <div>
+            <p className="font-display text-sm font-bold tracking-tight text-white">
+              {state.config.companyName}
+            </p>
+            <p className="text-[11px] text-slate-400">
+              {state.config.branchName} · {state.config.managerName}
+            </p>
+          </div>
+          <button
+            onClick={() => setMobileMenuOpen(false)}
+            className="rounded p-1 text-slate-400 hover:bg-slate-800 lg:hidden"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <nav className="flex-1 space-y-1 px-3 py-4">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-medium transition ${
+                  active
+                    ? 'border border-emerald-500/25 bg-emerald-500/15 text-emerald-300'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="space-y-2 border-t border-slate-800 p-4">
+          <button
+            type="button"
+            onClick={() => void handleSaveAllData()}
+            disabled={isSaving}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-60"
+          >
+            {isSaving ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : justSaved ? (
+              <Check className="h-3.5 w-3.5" />
+            ) : (
+              <Save className="h-3.5 w-3.5" />
+            )}
+            <span>
+              {isSaving ? 'Saving All Data...' : justSaved ? 'All Data Saved' : 'Save All Data'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCloudModal(true)}
+            className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+              cloudUser
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+                : 'border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+            }`}
+          >
+            <Cloud className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              {cloudUser ? 'Cloud Save & Restore' : 'Connect Cloud Save'}
+            </span>
+          </button>
+          {authStatus.mode === 'claimed' && (
+            <button
+              onClick={() => setShowChangePassword(true)}
+              className="flex w-full items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              <span>Change Password</span>
+            </button>
+          )}
+          <input
+            ref={backupInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={(e) => void handleImportBackupFile(e)}
+            className="hidden"
+          />
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={handleExportBackup}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2 text-[11px] font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span>Export JSON</span>
+            </button>
+            <button
+              onClick={() => backupInputRef.current?.click()}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2 text-[11px] font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
+            >
+              <Upload className="h-3.5 w-3.5 shrink-0" />
+              <span>Import JSON</span>
+            </button>
+          </div>
+          <button
+            onClick={() =>
+              setConfirmDialog({
+                title: 'Restore December 2026 Baseline?',
+                message:
+                  'This will reset all saved changes back to the original December 1–3, 2026 ledger figures from your PDF.',
+                confirmLabel: 'Restore Seed Data',
+                onConfirm: () => {
+                  setConfirmDialog(null);
+                  void resetToDecemberSeed()
+                    .then((fresh) => {
+                      const stamped: LedgerState = {
+                        ...fresh,
+                        updatedAt: new Date().toISOString(),
+                      };
+                      setState(stamped);
+                      scheduleCloudAutoSave(stamped);
+                      showToast('Restored December 2026 baseline ledger');
+                    })
+                    .catch(() => {
+                      showToast('Failed to restore baseline ledger');
+                    });
+                },
+              })
+            }
+            className="flex w-full items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Reset Dec 2026 Baseline</span>
+          </button>
+          <button
+            onClick={handleLockSession}
+            className="flex w-full items-center gap-2 rounded-lg border border-slate-800 px-3 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/10 hover:text-rose-200"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Lock &amp; Sign Out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top Bar */}
+        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 backdrop-blur sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="rounded-lg border border-slate-700 p-1.5 text-slate-300 hover:bg-slate-800 lg:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <h1 className="font-display text-base font-bold text-white sm:text-lg">
+              {activeNavItem.label}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <input
+              type="date"
+              value={workingDate}
+              onChange={(e) => setWorkingDate(e.target.value)}
+              title="Default date for new entries"
+              className="hidden rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:border-emerald-500 focus:outline-none sm:block"
+            />
+            <button
+              onClick={() => setShowResetModal(true)}
+              title={`Reset ${activeNavItem.label} or reset all pages`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/20 whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-rose-400" />
+              <span className="hidden sm:inline">Reset All</span>
+            </button>
+            <button
+              onClick={() => printHandlerRef.current?.()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0"
+            >
+              <Printer className="h-3.5 w-3.5 text-slate-300" />
+              Print Report
+            </button>
+            <button
+              onClick={() => setShowNewSale(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Sale Bill
+            </button>
+          </div>
+        </header>
+
+        {/* Active View Canvas */}
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+          {activeTab === 'overview' && (
+            <OverviewView
+              state={state}
+              onNavigate={(tab) => setActiveTab(tab)}
+              onOpenNewSale={() => setShowNewSale(true)}
+              onOpenReceivePayment={() => setPaymentModalPartyId('')}
+              onOpenNewDeposit={() => setShowNewDeposit(true)}
+              onOpenNewExpense={() => setShowNewExpense(true)}
+              onOpenNewKarachiShipment={() => setKarachiModalVarietyId('')}
+              onPrintReport={openPrintReport}
+              registerPrintHandler={registerPrintHandler}
+            />
+          )}
+
+          {activeTab === 'cash' && (
+            <CashLedgerView
+              state={state}
+              onOpenNewDeposit={() => setShowNewDeposit(true)}
+              onEditDeposit={(deposit) => setEditingDeposit(deposit)}
+              onDeleteDeposit={(id) =>
+                setConfirmDialog({
+                  title: 'Delete Deposit Slip?',
+                  message: 'This deposit tranche will be removed from the Cash Ledger.',
+                  confirmLabel: 'Delete Deposit',
+                  onConfirm: () => {
+                    const target = state.deposits.find((d) => d.id === id);
+                    setConfirmDialog(null);
+                    commitState(
+                      (prev) => ({
+                        ...prev,
+                        deposits: prev.deposits.filter((d) => d.id !== id),
+                      }),
+                      'Deposit entry deleted'
+                    );
+                    cleanupProofFile(target?.proof);
+                  },
+                })
+              }
+              onUpdateOpeningCash={(amount) =>
+                commitState(
+                  (prev) => ({
+                    ...prev,
+                    config: { ...prev.config, openingCashBalance: amount },
+                  }),
+                  `Opening cash balance updated to PKR ${formatPKR(amount)}`
+                )
+              }
+              onViewDepositProof={viewDepositProof}
+              onAttachDepositProof={attachDepositProof}
+              onPrintReport={openPrintReport}
+              registerPrintHandler={registerPrintHandler}
+            />
+          )}
+
+          {activeTab === 'sales' && (
+            <SalesRegisterView
+              state={state}
+              onOpenNewSale={() => setShowNewSale(true)}
+              onOpenReceivePayment={(partyId) => setPaymentModalPartyId(partyId ?? '')}
+              onEditSale={(sale) => setEditingSale(sale)}
+              onEditPayment={(payment) => setEditingPayment(payment)}
+              onDeleteSale={(id) =>
+                setConfirmDialog({
+                  title: 'Delete Sale Invoice?',
+                  message:
+                    'Removing this bill will restore its sold flower stems to stock and update party/cash balances.',
+                  confirmLabel: 'Delete Bill',
+                  onConfirm: () => {
+                    const target = state.sales.find((s) => s.id === id);
+                    setConfirmDialog(null);
+                    commitState(
+                      (prev) => ({
+                        ...prev,
+                        sales: prev.sales.filter((s) => s.id !== id),
+                      }),
+                      'Sale invoice removed'
+                    );
+                    cleanupProofFile(target?.proof);
+                  },
+                })
+              }
+              onDeletePayment={(payment: PartyPayment) => {
+                const partyName =
+                  payment.partyId === 'unallocated_sync'
+                    ? 'Unallocated Debtor Receipt'
+                    : state.parties.find((p) => p.id === payment.partyId)?.name || payment.partyId;
+                setConfirmDialog({
+                  title: 'Delete Debtor Receipt?',
+                  message: `Removing PKR ${formatNumber(payment.amount)} received from ${partyName} will add it back to the party balance and update Daily Cash In Hand.`,
+                  confirmLabel: 'Delete Receipt',
+                  onConfirm: () => {
+                    setConfirmDialog(null);
+                    commitState(
+                      (prev) => ({
+                        ...prev,
+                        payments: prev.payments.filter((p) => p.id !== payment.id),
+                      }),
+                      'Debtor receipt removed'
+                    );
+                    cleanupProofFile(payment.proof);
+                  },
+                });
+              }}
+              onMoveToKarachi={(sale: SaleRecord) => {
+                const shipment = buildKarachiShipmentFromSale(
+                  sale,
+                  state.varieties,
+                  `khi_moved_${Date.now()}`
+                );
+                const totalStems = shipment.lines.reduce((s, l) => s + l.units, 0);
+                if (totalStems === 0) return;
+                setConfirmDialog({
+                  title: `Move Bill #${sale.billNo} to Karachi Shipments?`,
+                  message: `This moves ${formatNumber(totalStems)} flower stems out of Sales Ledger into Shipments to Karachi (${shipment.referenceNo}). Stock remains deducted once under "Sent to Karachi" and party/cash sales totals are adjusted automatically.`,
+                  confirmLabel: 'Move to Karachi',
+                  onConfirm: () => {
+                    setConfirmDialog(null);
+                    commitState(
+                      (prev) => ({
+                        ...prev,
+                        sales: prev.sales.filter((s) => s.id !== sale.id),
+                        karachiShipments: [...(prev.karachiShipments || []), shipment],
+                      }),
+                      `Moved Bill #${sale.billNo} to Shipments to Karachi (${shipment.referenceNo})`
+                    );
+                    cleanupProofFile(sale.proof);
+                  },
+                });
+              }}
+              onViewSaleProof={viewSaleProof}
+              onAttachSaleProof={attachSaleProof}
+              onViewPaymentProof={viewPaymentProof}
+              onAttachPaymentProof={attachPaymentProof}
+              onPrintReport={openPrintReport}
+              registerPrintHandler={registerPrintHandler}
+            />
+          )}
+
+          {activeTab === 'parties' && (
+            <PartiesView
+              state={state}
+              onOpenAddParty={() => setShowAddParty(true)}
+              onOpenReceivePayment={(partyId) => setPaymentModalPartyId(partyId ?? '')}
+              onEditSale={(sale) => setEditingSale(sale)}
+              onEditPayment={(payment) => setEditingPayment(payment)}
+              onViewPaymentProof={viewPaymentProof}
+              onAttachPaymentProof={attachPaymentProof}
+              onViewSaleProof={viewSaleProof}
+              onAttachSaleProof={attachSaleProof}
+              onPrintReport={openPrintReport}
+              registerPrintHandler={registerPrintHandler}
+            />
+          )}
+
+          {activeTab === 'stock' && (
+            <StockPurchasesView
+              state={state}
+              onOpenNewPurchase={() => setShowNewPurchase(true)}
+              onOpenLogWastage={() => setShowLogWastage(true)}
+              onOpenSendKarachi={() => setKarachiModalVarietyId('')}
+              onEditPurchase={(purchase) => setEditingPurchase(purchase)}
+              onDeletePurchase={(id) =>
+                setConfirmDialog({
+                  title: 'Delete AWB Purchase?',
+                  message: 'Removing this shipment will deduct its stems from stock reconciliation.',
+                  confirmLabel: 'Delete Purchase',
+                  onConfirm: () => {
+                    setConfirmDialog(null);
+                    commitState(
+                      (prev) => ({
+                        ...prev,
+                        purchases: prev.purchases.filter((p) => p.id !== id),
+                      }),
+                      'Purchase shipment removed'
+                    );
+                  },
+                })
+              }
+              onDeleteWastage={(id) =>
+                setConfirmDialog({
+                  title: 'Remove Wastage Entry?',
+                  message: 'This will restore those stems back into chiller stock.',
+                  confirmLabel: 'Remove Entry',
+                  onConfirm: () => {
+                    setConfirmDialog(null);
+                    commitState(
+                      (prev) => ({
+                        ...prev,
+                        wastage: prev.wastage.filter((w) => w.id !== id),
+                      }),
+                      'Wastage entry removed'
+                    );
+                  },
+                })
+              }
+              onUpdateOpeningStock={(varietyId, openingStock) =>
+                commitState(
+                  (prev) => ({
+                    ...prev,
+                    varieties: prev.varieties.map((v) =>
+                      v.id === varietyId ? { ...v, openingStock } : v
+                    ),
+                  }),
+                  'Opening stock updated'
+                )
+              }
+              onPrintReport={openPrintReport}
+              registerPrintHandler={registerPrintHandler}
+            />
+          )}
+
+          {activeTab === 'karachi' && (
+            <KarachiShipmentsView
+              state={state}
+              onOpenNewShipment={(varietyId) => setKarachiModalVarietyId(varietyId ?? '')}
+              onDeleteShipment={(shipment: KarachiShipment) =>
+                setConfirmDialog({
+                  title: `Delete Karachi Shipment ${shipment.referenceNo}?`,
+                  message: shipment.linkedExpenseId
+                    ? 'Removing this shipment will restore all dispatched flower stems back to your Lahore chiller stock and remove its linked Cargo Bill expense.'
+                    : 'Removing this shipment will restore all dispatched flower stems back to your Lahore chiller stock.',
+                  confirmLabel: 'Delete & Restore Stock',
+                  onConfirm: () => {
+                    const linkedExp = shipment.linkedExpenseId
+                      ? state.expenses.find((e) => e.id === shipment.linkedExpenseId)
+                      : undefined;
+                    setConfirmDialog(null);
+                    commitState(
+                      (prev) => ({
+                        ...prev,
+                        karachiShipments: (prev.karachiShipments || []).filter(
+                          (k) => k.id !== shipment.id
+                        ),
+                        expenses: shipment.linkedExpenseId
+                          ? prev.expenses.filter((e) => e.id !== shipment.linkedExpenseId)
+                          : prev.expenses,
+                      }),
+                      `Removed shipment ${shipment.referenceNo} and restored stock`
+                    );
+                    cleanupProofFile(linkedExp?.proof);
+                  },
+                })
+              }
+              onPrintReport={openPrintReport}
+              registerPrintHandler={registerPrintHandler}
+            />
+          )}
+
+          {activeTab === 'expenses' && (
+            <ExpensesView
+              state={state}
+              onOpenAddExpense={() => setShowNewExpense(true)}
+              onEditExpense={(expense) => setEditingExpense(expense)}
+              onDeleteExpense={(id) =>
+                setConfirmDialog({
+                  title: 'Delete Expense Voucher?',
+                  message: 'Removing this expense will add its amount back to Cash In Hand.',
+                  confirmLabel: 'Delete Expense',
+                  onConfirm: () => {
+                    const target = state.expenses.find((e) => e.id === id);
+                    setConfirmDialog(null);
+                    commitState(
+                      (prev) => ({
+                        ...prev,
+                        expenses: prev.expenses.filter((e) => e.id !== id),
+                      }),
+                      'Expense voucher removed'
+                    );
+                    cleanupProofFile(target?.proof);
+                  },
+                })
+              }
+              onViewExpenseProof={viewExpenseProof}
+              onAttachExpenseProof={attachExpenseProof}
+              onPrintReport={openPrintReport}
+              registerPrintHandler={registerPrintHandler}
+            />
+          )}
+
+          {activeTab === 'reports' && (
+            <DailyReportView
+              state={state}
+              onApplyImport={(nextState, summary: CsvImportSummary) => {
+                commitState(
+                  () => nextState,
+                  `Imported CSV (${summary.depositsImported} deposits, ${summary.cashSalesImported} cash sales, ${summary.debitEntriesImported} debit entries)`
+                );
+              }}
+              onPrintReport={openPrintReport}
+              registerPrintHandler={registerPrintHandler}
+            />
+          )}
+
+          {activeTab === 'monthly' && (
+            <MonthlyReportView
+              state={state}
+              defaultDate={workingDate}
+              onPrintReport={openPrintReport}
+              registerPrintHandler={registerPrintHandler}
+            />
+          )}
+
+          {activeTab === 'print' && (
+            <PrintCenterView
+              state={state}
+              defaultDate={workingDate}
+              onExportJsonBackup={handleExportBackup}
+              onPrintReport={openPrintReport}
+              registerPrintHandler={registerPrintHandler}
+              onNotify={showToast}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Modals */}
+      {showNewSale && (
+        <NewSaleModal
+          state={state}
+          defaultDate={workingDate}
+          onClose={() => setShowNewSale(false)}
+          onSave={(sale: SaleRecord) => {
+            if (isKarachiBillSale(sale, state.parties)) {
+              const shipment = buildKarachiShipmentFromSale(
+                sale,
+                state.varieties,
+                `khi_${Date.now()}`
+              );
+              if (shipment.lines.length > 0) {
+                commitState(
+                  (prev) => ({
+                    ...prev,
+                    karachiShipments: [...(prev.karachiShipments || []), shipment],
+                  }),
+                  `Routed Bill #${sale.billNo} to Shipments to Karachi (${shipment.referenceNo})`
+                );
+                cleanupProofFile(sale.proof);
+                return;
+              }
+            }
+            commitState(
+              (prev) => ({ ...prev, sales: [...prev.sales, sale] }),
+              `Saved Bill #${sale.billNo}`
+            );
+          }}
+        />
+      )}
+
+      {editingSale && (
+        <NewSaleModal
+          key={editingSale.id}
+          state={state}
+          defaultDate={editingSale.date}
+          initialSale={editingSale}
+          onClose={() => setEditingSale(null)}
+          onSave={(updated: SaleRecord) => {
+            const previousProof = editingSale.proof;
+            if (isKarachiBillSale(updated, state.parties)) {
+              const shipment = buildKarachiShipmentFromSale(
+                updated,
+                state.varieties,
+                `khi_${Date.now()}`
+              );
+              if (shipment.lines.length > 0) {
+                commitState(
+                  (prev) => ({
+                    ...prev,
+                    sales: prev.sales.filter((s) => s.id !== updated.id),
+                    karachiShipments: [...(prev.karachiShipments || []), shipment],
+                  }),
+                  `Moved Bill #${updated.billNo} to Shipments to Karachi (${shipment.referenceNo})`
+                );
+                cleanupProofFile(previousProof);
+                if (updated.proof && updated.proof.id !== previousProof?.id) {
+                  cleanupProofFile(updated.proof);
+                }
+                return;
+              }
+            }
+            commitState(
+              (prev) => ({
+                ...prev,
+                sales: prev.sales.map((s) => (s.id === updated.id ? updated : s)),
+              }),
+              `Updated Bill #${updated.billNo}`
+            );
+            if (previousProof && previousProof.id !== updated.proof?.id) {
+              cleanupProofFile(previousProof);
+            }
+          }}
+        />
+      )}
+
+      {paymentModalPartyId !== null && (
+        <ReceivePaymentModal
+          state={state}
+          defaultDate={workingDate}
+          initialPartyId={paymentModalPartyId || undefined}
+          onClose={() => setPaymentModalPartyId(null)}
+          onSave={(payment: PartyPayment) =>
+            commitState(
+              (prev) => ({ ...prev, payments: [...prev.payments, payment] }),
+              'Debtor receipt recorded'
+            )
+          }
+        />
+      )}
+
+      {editingPayment && (
+        <ReceivePaymentModal
+          key={editingPayment.id}
+          state={state}
+          defaultDate={editingPayment.date}
+          initialPayment={editingPayment}
+          onClose={() => setEditingPayment(null)}
+          onSave={(updated: PartyPayment) => {
+            const previousProof = editingPayment.proof;
+            commitState(
+              (prev) => ({
+                ...prev,
+                payments: prev.payments.map((p) => (p.id === updated.id ? updated : p)),
+              }),
+              'Debtor receipt updated'
+            );
+            if (previousProof && previousProof.id !== updated.proof?.id) {
+              cleanupProofFile(previousProof);
+            }
+          }}
+        />
+      )}
+
+      {showNewDeposit && (
+        <NewDepositModal
+          defaultDate={workingDate}
+          onClose={() => setShowNewDeposit(false)}
+          onSave={(deposit: DepositEntry) =>
+            commitState(
+              (prev) => ({ ...prev, deposits: [...prev.deposits, deposit] }),
+              `Logged ${deposit.channel} deposit`
+            )
+          }
+        />
+      )}
+
+      {editingDeposit && (
+        <NewDepositModal
+          key={editingDeposit.id}
+          defaultDate={editingDeposit.date}
+          initialDeposit={editingDeposit}
+          onClose={() => setEditingDeposit(null)}
+          onSave={(updated: DepositEntry) => {
+            const previousProof = editingDeposit.proof;
+            commitState(
+              (prev) => ({
+                ...prev,
+                deposits: prev.deposits.map((d) => (d.id === updated.id ? updated : d)),
+              }),
+              'Deposit entry updated'
+            );
+            if (previousProof && previousProof.id !== updated.proof?.id) {
+              cleanupProofFile(previousProof);
+            }
+          }}
+        />
+      )}
+
+      {showNewExpense && (
+        <NewExpenseModal
+          categories={state.config.expenseCategories}
+          defaultDate={workingDate}
+          onClose={() => setShowNewExpense(false)}
+          onSave={(expense: ExpenseEntry) =>
+            commitState(
+              (prev) => ({ ...prev, expenses: [...prev.expenses, expense] }),
+              `Recorded expense: ${expense.category}`
+            )
+          }
+        />
+      )}
+
+      {editingExpense && (
+        <NewExpenseModal
+          key={editingExpense.id}
+          categories={state.config.expenseCategories}
+          defaultDate={editingExpense.date}
+          initialExpense={editingExpense}
+          onClose={() => setEditingExpense(null)}
+          onSave={(updated: ExpenseEntry) => {
+            const previousProof = editingExpense.proof;
+            commitState(
+              (prev) => ({
+                ...prev,
+                expenses: prev.expenses.map((e) => (e.id === updated.id ? updated : e)),
+              }),
+              'Expense voucher updated'
+            );
+            if (previousProof && previousProof.id !== updated.proof?.id) {
+              cleanupProofFile(previousProof);
+            }
+          }}
+        />
+      )}
+
+      {showNewPurchase && (
+        <NewPurchaseModal
+          state={state}
+          defaultDate={workingDate}
+          onClose={() => setShowNewPurchase(false)}
+          onSave={(purchase: PurchaseRecord) =>
+            commitState(
+              (prev) => ({ ...prev, purchases: [...prev.purchases, purchase] }),
+              `Logged AWB #${purchase.awbNo}`
+            )
+          }
+        />
+      )}
+
+      {editingPurchase && (
+        <NewPurchaseModal
+          key={editingPurchase.id}
+          state={state}
+          defaultDate={editingPurchase.date}
+          initialPurchase={editingPurchase}
+          onClose={() => setEditingPurchase(null)}
+          onSave={(updated: PurchaseRecord) =>
+            commitState(
+              (prev) => ({
+                ...prev,
+                purchases: prev.purchases.map((p) => (p.id === updated.id ? updated : p)),
+              }),
+              `Updated AWB #${updated.awbNo}`
+            )
+          }
+        />
+      )}
+
+      {showLogWastage && (
+        <NewWastageModal
+          state={state}
+          defaultDate={workingDate}
+          onClose={() => setShowLogWastage(false)}
+          onSave={(entry: WastageEntry) =>
+            commitState(
+              (prev) => ({ ...prev, wastage: [...prev.wastage, entry] }),
+              'Wastage stems deducted from stock'
+            )
+          }
+        />
+      )}
+
+      {karachiModalVarietyId !== null && (
+        <NewKarachiShipmentModal
+          state={state}
+          defaultDate={workingDate}
+          initialVarietyId={karachiModalVarietyId || undefined}
+          onClose={() => setKarachiModalVarietyId(null)}
+          onSave={(shipment: KarachiShipment, logFreightAsExpense: boolean) =>
+            commitState(
+              (prev) => ({
+                ...prev,
+                karachiShipments: [...(prev.karachiShipments || []), shipment],
+                expenses:
+                  logFreightAsExpense && shipment.freightCost && shipment.linkedExpenseId
+                    ? [
+                        ...prev.expenses,
+                        {
+                          id: shipment.linkedExpenseId,
+                          date: shipment.date,
+                          category: 'Cargo Bill',
+                          description: `Karachi shipment ${shipment.referenceNo} (${shipment.transportMode})`,
+                          amount: shipment.freightCost,
+                        },
+                      ]
+                    : prev.expenses,
+              }),
+              `Dispatched ${shipment.referenceNo} to Karachi · Stock updated`
+            )
+          }
+        />
+      )}
+
+      {showAddParty && (
+        <AddPartyModal
+          nextSrNo={nextPartySrNo}
+          onClose={() => setShowAddParty(false)}
+          onSave={(party: Party) =>
+            commitState(
+              (prev) => ({ ...prev, parties: [...prev.parties, party] }),
+              `Added party: ${party.name}`
+            )
+          }
+        />
+      )}
+
+      {showChangePassword && (
+        <ChangePasswordModal
+          onClose={() => setShowChangePassword(false)}
+          onSuccess={() => showToast('Login password updated')}
+        />
+      )}
+
+      {showResetModal && (
+        <ResetLedgerModal
+          activeTab={activeTab}
+          activeTabLabel={activeNavItem.label}
+          state={state}
+          defaultDate={workingDate}
+          onExportBackup={handleExportBackup}
+          onClose={() => setShowResetModal(false)}
+          onExecute={handleExecuteReset}
+        />
+      )}
+
+      {showCloudModal && (
+        <CloudSaveModal
+          user={cloudUser}
+          cloudMeta={cloudMeta}
+          localState={state}
+          autoSync={cloudAutoSync}
+          isBusy={cloudBusy}
+          conflict={cloudConflict}
+          onSignIn={handleCloudSignIn}
+          onSignOut={handleCloudSignOut}
+          onSaveToCloud={handleCloudSaveNow}
+          onRestoreFromCloud={handleCloudRestoreNow}
+          onToggleAutoSync={handleToggleCloudAutoSync}
+          onExportBackup={handleExportBackup}
+          onTriggerImportBackup={() => backupInputRef.current?.click()}
+          onClose={() => setShowCloudModal(false)}
+        />
+      )}
+
+      {confirmDialog && (
+        <ConfirmActionModal
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          confirmLabel={confirmDialog.confirmLabel}
+          onCancel={() => setConfirmDialog(null)}
+          onConfirm={confirmDialog.onConfirm}
+        />
+      )}
+
+      {proofViewer && (
+        <ProofViewerModal
+          target={proofViewer}
+          onClose={() => setProofViewer(null)}
+          onNotify={showToast}
+        />
+      )}
+
+      {printDoc && (
+        <PrintPreviewModal
+          title={printDoc.title}
+          subtitle={printDoc.subtitle}
+          filename={printDoc.filename}
+          html={printDoc.html}
+          onClose={() => setPrintDoc(null)}
+        />
+      )}
+
+      {/* Non-blocking status toast */}
+      {toast && (
+        <div className="no-print fixed bottom-5 right-5 z-50 rounded-lg border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-medium text-white shadow-xl">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

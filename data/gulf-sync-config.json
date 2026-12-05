@@ -1,0 +1,25 @@
+{
+  "enabled": true,
+  "intervalMinutes": 5,
+  "remoteUrls": [],
+  "lastRunAt": "2026-12-04T10:51:04.002Z",
+  "lastChangedAt": "2026-12-04T07:51:21.063Z",
+  "lastResults": [
+    {
+      "sourceName": "December-2026_LAHROE_WAHEED_ad7ea938",
+      "sourceType": "attached",
+      "status": "unchanged",
+      "format": "cash-ledger-csv",
+      "daysProcessed": 4,
+      "depositsAdded": 0,
+      "depositsUpdated": 0,
+      "salesSynced": 0,
+      "expensesSynced": 0,
+      "paymentsSynced": 0,
+      "karachiShipmentsSynced": 0,
+      "purchasesSynced": 0,
+      "wastageSynced": 0,
+      "openingStockUpdated": 0
+    }
+  ]
+}

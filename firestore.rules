@@ -1,0 +1,1070 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default-deny all reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3: Reusable Hardened Global Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDate(val) {
+      return val is string &&
+        val.size() == 10 &&
+        val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidIso(val) {
+      return val is string && val.size() >= 1 && val.size() <= 64;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key, minVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal);
+    }
+
+    function isValidProof(p) {
+      return p is map &&
+        p.keys().hasAll(['id', 'name', 'mimeType', 'size', 'uploadedAt']) &&
+        p.keys().hasOnly(['id', 'name', 'mimeType', 'size', 'uploadedAt']) &&
+        p.id is string &&
+        p.id.size() >= 1 &&
+        p.id.size() <= 128 &&
+        p.id.matches('^proof_[a-f0-9]{32}\\.(jpg|png|webp|gif)$') &&
+        p.name is string &&
+        p.name.size() >= 1 &&
+        p.name.size() <= 255 &&
+        p.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] &&
+        p.size is number &&
+        p.size >= 0 &&
+        p.size <= 10485760 &&
+        isValidIso(p.uploadedAt);
+    }
+
+    function isOptionalProof(data) {
+      return !('proof' in data) || isValidProof(data.proof);
+    }
+
+    function isValidStringList(arr, maxItems, maxItemLen) {
+      return arr is list &&
+        arr.size() <= maxItems &&
+        (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
+    }
+
+    function isValidSaleLine(line) {
+      return line is map &&
+        line.keys().hasAll(['varietyId', 'units', 'rate']) &&
+        line.keys().hasOnly(['varietyId', 'units', 'rate']) &&
+        isValidId(line.varietyId) &&
+        line.units is number &&
+        line.units >= 0 &&
+        line.rate is number &&
+        line.rate >= 0;
+    }
+
+    function isValidPurchaseLine(line) {
+      return line is map &&
+        line.keys().hasAll(['varietyId', 'units', 'costPerUnit']) &&
+        line.keys().hasOnly(['varietyId', 'units', 'costPerUnit']) &&
+        isValidId(line.varietyId) &&
+        line.units is number &&
+        line.units >= 0 &&
+        line.costPerUnit is number &&
+        line.costPerUnit >= 0;
+    }
+
+    function isValidKarachiLine(line) {
+      return line is map &&
+        line.keys().hasAll(['varietyId', 'units']) &&
+        line.keys().hasOnly(['varietyId', 'units', 'rate']) &&
+        isValidId(line.varietyId) &&
+        line.units is number &&
+        line.units >= 0 &&
+        isOptionalNumber(line, 'rate', 0);
+    }
+
+    function isValidConfig(cfg) {
+      return cfg is map &&
+        cfg.keys().hasAll([
+          'companyName',
+          'branchName',
+          'managerName',
+          'currency',
+          'openingCashBalance',
+          'periodStart',
+          'periodEnd',
+          'expenseCategories',
+          'suppliers'
+        ]) &&
+        cfg.keys().hasOnly([
+          'companyName',
+          'branchName',
+          'managerName',
+          'currency',
+          'openingCashBalance',
+          'periodStart',
+          'periodEnd',
+          'expenseCategories',
+          'suppliers'
+        ]) &&
+        cfg.companyName is string && cfg.companyName.size() >= 1 && cfg.companyName.size() <= 160 &&
+        cfg.branchName is string && cfg.branchName.size() <= 120 &&
+        cfg.managerName is string && cfg.managerName.size() <= 120 &&
+        cfg.currency is string && cfg.currency.size() >= 1 && cfg.currency.size() <= 16 &&
+        cfg.openingCashBalance is number &&
+        isValidDate(cfg.periodStart) &&
+        isValidDate(cfg.periodEnd) &&
+        isValidStringList(cfg.expenseCategories, 100, 120) &&
+        isValidStringList(cfg.suppliers, 100, 120);
+    }
+
+    function isValidCounts(c) {
+      return c is map &&
+        c.keys().hasAll([
+          'varieties',
+          'parties',
+          'sales',
+          'payments',
+          'deposits',
+          'expenses',
+          'purchases',
+          'wastage',
+          'karachiShipments'
+        ]) &&
+        c.keys().hasOnly([
+          'varieties',
+          'parties',
+          'sales',
+          'payments',
+          'deposits',
+          'expenses',
+          'purchases',
+          'wastage',
+          'karachiShipments'
+        ]) &&
+        c.varieties is number && c.varieties >= 0 &&
+        c.parties is number && c.parties >= 0 &&
+        c.sales is number && c.sales >= 0 &&
+        c.payments is number && c.payments >= 0 &&
+        c.deposits is number && c.deposits >= 0 &&
+        c.expenses is number && c.expenses >= 0 &&
+        c.purchases is number && c.purchases >= 0 &&
+        c.wastage is number && c.wastage >= 0 &&
+        c.karachiShipments is number && c.karachiShipments >= 0;
+    }
+
+    function isValidLedgerHeader(data, ledgerId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'version',
+          'savedAtIso',
+          'autoSync',
+          'config',
+          'counts',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'version',
+          'savedAtIso',
+          'autoSync',
+          'config',
+          'counts',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == ledgerId &&
+        data.version is number && data.version >= 1 &&
+        isValidIso(data.savedAtIso) &&
+        data.autoSync is bool &&
+        isValidConfig(data.config) &&
+        isValidCounts(data.counts) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVariety(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'name',
+          'shortLabel',
+          'defaultRate',
+          'openingStock',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'name',
+          'shortLabel',
+          'defaultRate',
+          'openingStock',
+          'isService',
+          'sortOrder',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.shortLabel is string && data.shortLabel.size() <= 80 &&
+        data.defaultRate is number && data.defaultRate >= 0 &&
+        data.openingStock is number && data.openingStock >= 0 &&
+        (!('isService' in data) || data.isService is bool) &&
+        isOptionalNumber(data, 'sortOrder', 0) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidParty(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'srNo',
+          'name',
+          'type',
+          'openingBalance',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'srNo',
+          'name',
+          'partyCode',
+          'type',
+          'openingBalance',
+          'phone',
+          'city',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.srNo is number && data.srNo >= 0 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        isOptionalString(data, 'partyCode', 64) &&
+        data.type in ['credit', 'cash'] &&
+        data.openingBalance is number &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalString(data, 'city', 80) &&
+        isOptionalString(data, 'notes', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSale(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'date',
+          'billNo',
+          'partyId',
+          'mode',
+          'lines',
+          'paidCash',
+          'discount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'date',
+          'billNo',
+          'partyId',
+          'mode',
+          'lines',
+          'paidCash',
+          'discount',
+          'notes',
+          'proof',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidDate(data.date) &&
+        data.billNo is string && data.billNo.size() >= 1 && data.billNo.size() <= 64 &&
+        isValidId(data.partyId) &&
+        data.mode in ['credit', 'cash'] &&
+        data.lines is list &&
+        data.lines.size() <= 100 &&
+        (data.lines.size() == 0 || isValidSaleLine(data.lines[0])) &&
+        data.paidCash is number && data.paidCash >= 0 &&
+        data.discount is number && data.discount >= 0 &&
+        isOptionalString(data, 'notes', 1000) &&
+        isOptionalProof(data) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'date',
+          'partyId',
+          'amount',
+          'discount',
+          'method',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'date',
+          'partyId',
+          'amount',
+          'discount',
+          'method',
+          'reference',
+          'notes',
+          'proof',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidDate(data.date) &&
+        isValidId(data.partyId) &&
+        data.amount is number && data.amount >= 0 &&
+        data.discount is number && data.discount >= 0 &&
+        data.method in ['Cash', 'JazzCash', 'BAH', 'MBL', 'Discount'] &&
+        isOptionalString(data, 'reference', 160) &&
+        isOptionalString(data, 'notes', 1000) &&
+        isOptionalProof(data) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDeposit(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'date',
+          'channel',
+          'mode',
+          'reference',
+          'partyNote',
+          'amount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'date',
+          'channel',
+          'mode',
+          'reference',
+          'partyNote',
+          'amount',
+          'proof',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidDate(data.date) &&
+        data.channel in ['BAH', 'MBL', 'JazzCash', 'Counter Cash'] &&
+        data.mode in ['Cash Deposit', 'Online Transfer'] &&
+        data.reference is string && data.reference.size() <= 160 &&
+        data.partyNote is string && data.partyNote.size() <= 500 &&
+        data.amount is number && data.amount >= 0 &&
+        isOptionalProof(data) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'date',
+          'category',
+          'description',
+          'amount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'date',
+          'category',
+          'description',
+          'amount',
+          'proof',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidDate(data.date) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 120 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.amount is number && data.amount >= 0 &&
+        isOptionalProof(data) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPurchase(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'date',
+          'supplier',
+          'awbNo',
+          'paymentMode',
+          'lines',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'date',
+          'supplier',
+          'awbNo',
+          'paymentMode',
+          'lines',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidDate(data.date) &&
+        data.supplier is string && data.supplier.size() >= 1 && data.supplier.size() <= 120 &&
+        data.awbNo is string && data.awbNo.size() <= 120 &&
+        data.paymentMode in ['Cash', 'Credit'] &&
+        data.lines is list &&
+        data.lines.size() <= 100 &&
+        (data.lines.size() == 0 || isValidPurchaseLine(data.lines[0])) &&
+        isOptionalString(data, 'notes', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWastage(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'date',
+          'varietyId',
+          'units',
+          'reason',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'date',
+          'varietyId',
+          'units',
+          'reason',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidDate(data.date) &&
+        isValidId(data.varietyId) &&
+        data.units is number && data.units >= 0 &&
+        data.reason is string && data.reason.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidKarachiShipment(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'date',
+          'referenceNo',
+          'transportMode',
+          'lines',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'date',
+          'referenceNo',
+          'transportMode',
+          'vehicleOrFlight',
+          'receiverName',
+          'boxes',
+          'freightCost',
+          'linkedExpenseId',
+          'lines',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidDate(data.date) &&
+        data.referenceNo is string && data.referenceNo.size() >= 1 && data.referenceNo.size() <= 80 &&
+        data.transportMode in ['Cargo / Air', 'Bus / Coach', 'Truck / Chiller', 'Courier'] &&
+        isOptionalString(data, 'vehicleOrFlight', 120) &&
+        isOptionalString(data, 'receiverName', 120) &&
+        isOptionalNumber(data, 'boxes', 0) &&
+        isOptionalNumber(data, 'freightCost', 0) &&
+        (!('linkedExpenseId' in data) || isValidId(data.linkedExpenseId)) &&
+        data.lines is list &&
+        data.lines.size() <= 100 &&
+        (data.lines.size() == 0 || isValidKarachiLine(data.lines[0])) &&
+        isOptionalString(data, 'notes', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Master Gate relational lookup (called AFTER auth + static validation)
+    function parentLedgerOwned(ledgerId) {
+      return ledgerId == request.auth.uid &&
+        exists(/databases/$(database)/documents/ledgers/$(ledgerId)) &&
+        get(/databases/$(database)/documents/ledgers/$(ledgerId)).data.ownerId == request.auth.uid;
+    }
+
+    function isImmutableIdentityPreserved() {
+      return incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 4: Root Ledger Document & 9 Subcollections
+    // -------------------------------------------------------------------------
+    match /ledgers/{ledgerId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(ledgerId) &&
+        ledgerId == request.auth.uid &&
+        (resource == null || existing().ownerId == request.auth.uid);
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(ledgerId) &&
+        ledgerId == request.auth.uid &&
+        isValidLedgerHeader(incoming(), ledgerId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(ledgerId) &&
+        ledgerId == request.auth.uid &&
+        isValidLedgerHeader(incoming(), ledgerId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action: Update sync preference only
+          incoming().diff(existing()).affectedKeys().hasOnly(['autoSync', 'updatedAt']) ||
+          // Action: Save / sync ledger config & snapshot metadata
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'version',
+            'savedAtIso',
+            'autoSync',
+            'config',
+            'counts',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(ledgerId) &&
+        ledgerId == request.auth.uid &&
+        existing().ownerId == request.auth.uid;
+
+      // 1. Varieties
+      match /varieties/{varietyId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(varietyId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+
+        allow list: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          ledgerId == request.auth.uid &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(varietyId) &&
+          isValidVariety(incoming(), varietyId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentLedgerOwned(ledgerId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(varietyId) &&
+          isValidVariety(incoming(), varietyId) &&
+          existing().ownerId == request.auth.uid &&
+          isImmutableIdentityPreserved() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'shortLabel',
+            'defaultRate',
+            'openingStock',
+            'isService',
+            'sortOrder',
+            'updatedAt'
+          ]) &&
+          parentLedgerOwned(ledgerId);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(varietyId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+      }
+
+      // 2. Parties (strictly owner-isolated PII / business contacts)
+      match /parties/{partyId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(partyId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+
+        allow list: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          ledgerId == request.auth.uid &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(partyId) &&
+          isValidParty(incoming(), partyId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentLedgerOwned(ledgerId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(partyId) &&
+          isValidParty(incoming(), partyId) &&
+          existing().ownerId == request.auth.uid &&
+          isImmutableIdentityPreserved() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'srNo',
+            'name',
+            'partyCode',
+            'type',
+            'openingBalance',
+            'phone',
+            'city',
+            'notes',
+            'updatedAt'
+          ]) &&
+          parentLedgerOwned(ledgerId);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(partyId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+      }
+
+      // 3. Sale Bills
+      match /sales/{saleId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(saleId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+
+        allow list: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          ledgerId == request.auth.uid &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(saleId) &&
+          isValidSale(incoming(), saleId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentLedgerOwned(ledgerId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(saleId) &&
+          isValidSale(incoming(), saleId) &&
+          existing().ownerId == request.auth.uid &&
+          isImmutableIdentityPreserved() && (
+            // Action: Attach / remove proof metadata only
+            incoming().diff(existing()).affectedKeys().hasOnly(['proof', 'updatedAt']) ||
+            // Action: Edit sale bill fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date',
+              'billNo',
+              'partyId',
+              'mode',
+              'lines',
+              'paidCash',
+              'discount',
+              'notes',
+              'proof',
+              'updatedAt'
+            ])
+          ) &&
+          parentLedgerOwned(ledgerId);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(saleId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+      }
+
+      // 4. Debtor Payments / Receipts
+      match /payments/{paymentId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(paymentId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+
+        allow list: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          ledgerId == request.auth.uid &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(paymentId) &&
+          isValidPayment(incoming(), paymentId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentLedgerOwned(ledgerId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(paymentId) &&
+          isValidPayment(incoming(), paymentId) &&
+          existing().ownerId == request.auth.uid &&
+          isImmutableIdentityPreserved() && (
+            // Action: Attach / remove proof metadata only
+            incoming().diff(existing()).affectedKeys().hasOnly(['proof', 'updatedAt']) ||
+            // Action: Edit receipt fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date',
+              'partyId',
+              'amount',
+              'discount',
+              'method',
+              'reference',
+              'notes',
+              'proof',
+              'updatedAt'
+            ])
+          ) &&
+          parentLedgerOwned(ledgerId);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(paymentId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+      }
+
+      // 5. Bank Deposits & Online Transfers
+      match /deposits/{depositId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(depositId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+
+        allow list: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          ledgerId == request.auth.uid &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(depositId) &&
+          isValidDeposit(incoming(), depositId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentLedgerOwned(ledgerId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(depositId) &&
+          isValidDeposit(incoming(), depositId) &&
+          existing().ownerId == request.auth.uid &&
+          isImmutableIdentityPreserved() && (
+            // Action: Attach / remove proof metadata only
+            incoming().diff(existing()).affectedKeys().hasOnly(['proof', 'updatedAt']) ||
+            // Action: Edit deposit slip fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date',
+              'channel',
+              'mode',
+              'reference',
+              'partyNote',
+              'amount',
+              'proof',
+              'updatedAt'
+            ])
+          ) &&
+          parentLedgerOwned(ledgerId);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(depositId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+      }
+
+      // 6. Operational Expenses
+      match /expenses/{expenseId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(expenseId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+
+        allow list: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          ledgerId == request.auth.uid &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(expenseId) &&
+          isValidExpense(incoming(), expenseId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentLedgerOwned(ledgerId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(expenseId) &&
+          isValidExpense(incoming(), expenseId) &&
+          existing().ownerId == request.auth.uid &&
+          isImmutableIdentityPreserved() && (
+            // Action: Attach / remove proof metadata only
+            incoming().diff(existing()).affectedKeys().hasOnly(['proof', 'updatedAt']) ||
+            // Action: Edit expense voucher fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date',
+              'category',
+              'description',
+              'amount',
+              'proof',
+              'updatedAt'
+            ])
+          ) &&
+          parentLedgerOwned(ledgerId);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(expenseId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+      }
+
+      // 7. Incoming AWB Purchases
+      match /purchases/{purchaseId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(purchaseId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+
+        allow list: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          ledgerId == request.auth.uid &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(purchaseId) &&
+          isValidPurchase(incoming(), purchaseId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentLedgerOwned(ledgerId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(purchaseId) &&
+          isValidPurchase(incoming(), purchaseId) &&
+          existing().ownerId == request.auth.uid &&
+          isImmutableIdentityPreserved() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date',
+            'supplier',
+            'awbNo',
+            'paymentMode',
+            'lines',
+            'notes',
+            'updatedAt'
+          ]) &&
+          parentLedgerOwned(ledgerId);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(purchaseId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+      }
+
+      // 8. Wastage Log
+      match /wastage/{wastageId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(wastageId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+
+        allow list: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          ledgerId == request.auth.uid &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(wastageId) &&
+          isValidWastage(incoming(), wastageId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentLedgerOwned(ledgerId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(wastageId) &&
+          isValidWastage(incoming(), wastageId) &&
+          existing().ownerId == request.auth.uid &&
+          isImmutableIdentityPreserved() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date',
+            'varietyId',
+            'units',
+            'reason',
+            'updatedAt'
+          ]) &&
+          parentLedgerOwned(ledgerId);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(wastageId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+      }
+
+      // 9. Karachi Shipments
+      match /karachiShipments/{shipmentId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(shipmentId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+
+        allow list: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          ledgerId == request.auth.uid &&
+          resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(shipmentId) &&
+          isValidKarachiShipment(incoming(), shipmentId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentLedgerOwned(ledgerId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(shipmentId) &&
+          isValidKarachiShipment(incoming(), shipmentId) &&
+          existing().ownerId == request.auth.uid &&
+          isImmutableIdentityPreserved() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date',
+            'referenceNo',
+            'transportMode',
+            'vehicleOrFlight',
+            'receiverName',
+            'boxes',
+            'freightCost',
+            'linkedExpenseId',
+            'lines',
+            'notes',
+            'updatedAt'
+          ]) &&
+          parentLedgerOwned(ledgerId);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(ledgerId) &&
+          isValidId(shipmentId) &&
+          existing().ownerId == request.auth.uid &&
+          parentLedgerOwned(ledgerId);
+      }
+    }
+  }
+}

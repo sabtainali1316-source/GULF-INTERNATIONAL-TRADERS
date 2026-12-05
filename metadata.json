@@ -1,0 +1,6 @@
+{
+  "name": "Gulf International Traders — Lahore Ledger",
+  "description": "Daily cash ledger, credit party receivables, flower stock reconciliation, AWB purchases, expenses, and bank deposits for Gulf International Traders (Lahore Branch).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

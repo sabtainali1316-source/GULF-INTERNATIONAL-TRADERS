@@ -1,0 +1,17 @@
+Section / Item,Col 2,Col 3,Col 4,Col 5,Col 6,Col 7
+REPORT DATE,"Dec 3, 2026",,,,,
+,,,,,,
+DEBIT BUYERS,Invoice / Doc #,Previous Balance,Today's Sale,Paid Cash,Total Balance,
+DEBIT BUYERS TOTAL,,0.00,0.00,0.00,0.00,
+,,,,,,
+CASH BUYERS,Invoice #,Items,Cash Sale,Paid Cash,,
+TOTAL CASH SALE,,,0.00,0.00,,
+,,,,,,
+STOCK RECONCILIATION,Category,Total Stock,Sold Stock,After Sold,Wastage,Total Stock (With Wastage)
+STOCK TOTAL,,0,0,0,0,0
+,,,,,,
+CASH DEPOSIT & ONLINE TRANSFERS,Type,Reference / Slip #,Party / Note,Amount,,
+JazzCash,Online Transfer,JC-TID-7741,Vance Event Florals mobile wallet transfer,150.00,,
+Bank Alfalah,Online Transfer,ALF-IBFT-918,Grand Meridian Hotel online settlement,320.00,,
+Meezan Bank,Cash Deposit,MB-DEP-402,Counter cash deposit to Meezan Bank business account,450.00,,
+TOTAL DEPOSITS & TRANSFERS,Deposit: 450.00,Online: 470.00,,920.00,,

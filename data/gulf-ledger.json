@@ -1,0 +1,1239 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-05T07:20:18.980Z",
+  "config": {
+    "companyName": "Gulf International Traders",
+    "branchName": "Lahore Branch",
+    "managerName": "Waheed",
+    "currency": "PKR",
+    "openingCashBalance": 222853,
+    "periodStart": "2026-12-01",
+    "periodEnd": "2026-12-31",
+    "expenseCategories": [
+      "Chiller Lock",
+      "Refreshment",
+      "Camera Installation",
+      "Shipment Expense",
+      "Paid to Boss",
+      "Heater and etc",
+      "Chry Lok Purchase",
+      "Food",
+      "Pickup Rent",
+      "Cargo Bill",
+      "Wasim Salary",
+      "Abid Sweeper",
+      "Waheed Salary",
+      "Fuel",
+      "Sofa Cover",
+      "House Rent",
+      "P.T.C.L Bill",
+      "Camera Bill"
+    ],
+    "suppliers": [
+      "Malaysia",
+      "Kap Lok",
+      "Fresh Ex"
+    ]
+  },
+  "varieties": [
+    {
+      "id": "chrys_imp",
+      "name": "Chrys Imp",
+      "shortLabel": "Chrysanthemum",
+      "defaultRate": 240,
+      "openingStock": 0
+    },
+    {
+      "id": "rose_imp",
+      "name": "Rose Imp",
+      "shortLabel": "Rose Color",
+      "defaultRate": 240,
+      "openingStock": 4781
+    },
+    {
+      "id": "gypso_imp",
+      "name": "Gypso Imp",
+      "shortLabel": "Gypsophilla",
+      "defaultRate": 240,
+      "openingStock": 6846
+    },
+    {
+      "id": "spray_rose",
+      "name": "Spray Rose",
+      "shortLabel": "Spray Rose",
+      "defaultRate": 280,
+      "openingStock": 228
+    },
+    {
+      "id": "deco_imp",
+      "name": "Deco Imp",
+      "shortLabel": "Deco",
+      "defaultRate": 220,
+      "openingStock": 0
+    },
+    {
+      "id": "carnation",
+      "name": "Carnation",
+      "shortLabel": "Carnation",
+      "defaultRate": 200,
+      "openingStock": 0
+    },
+    {
+      "id": "ever_red_60",
+      "name": "Ever Red 60cm",
+      "shortLabel": "Ever Red 60",
+      "defaultRate": 260,
+      "openingStock": 0
+    },
+    {
+      "id": "ever_red_50",
+      "name": "Ever Red 50cm",
+      "shortLabel": "Ever Red 50",
+      "defaultRate": 240,
+      "openingStock": 0
+    },
+    {
+      "id": "up_class_60",
+      "name": "UP Class 60cm",
+      "shortLabel": "UP Class 60",
+      "defaultRate": 250,
+      "openingStock": 0
+    },
+    {
+      "id": "up_class_50",
+      "name": "UP Class 50cm",
+      "shortLabel": "UP Class 50",
+      "defaultRate": 230,
+      "openingStock": 0
+    },
+    {
+      "id": "up_class_40",
+      "name": "UP Class 40cm",
+      "shortLabel": "UP Class 40",
+      "defaultRate": 210,
+      "openingStock": 0
+    },
+    {
+      "id": "carnation_red",
+      "name": "Carnation Red",
+      "shortLabel": "Carnation Red",
+      "defaultRate": 210,
+      "openingStock": 0
+    },
+    {
+      "id": "chrys_red",
+      "name": "Chrys Red",
+      "shortLabel": "Chrys Red",
+      "defaultRate": 250,
+      "openingStock": 0
+    },
+    {
+      "id": "spray_red",
+      "name": "Spray Red",
+      "shortLabel": "Spray Rose Red",
+      "defaultRate": 280,
+      "openingStock": 0
+    },
+    {
+      "id": "mdm_red_50",
+      "name": "MDM Red 50cm",
+      "shortLabel": "MDM Red 50",
+      "defaultRate": 230,
+      "openingStock": 0
+    },
+    {
+      "id": "rent",
+      "name": "Rent / Misc Fee",
+      "shortLabel": "Rent",
+      "defaultRate": 0,
+      "openingStock": 0,
+      "isService": true
+    }
+  ],
+  "parties": [
+    {
+      "id": "p_101",
+      "srNo": 101,
+      "name": "Aslam Sb #3",
+      "partyCode": "#3",
+      "type": "credit",
+      "openingBalance": 59810,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_102",
+      "srNo": 102,
+      "name": "Agri Flora # 23",
+      "partyCode": "#23",
+      "type": "credit",
+      "openingBalance": 17010,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_103",
+      "srNo": 103,
+      "name": "HOF # 35",
+      "partyCode": "#35",
+      "type": "credit",
+      "openingBalance": 9600,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_104",
+      "srNo": 104,
+      "name": "Younas Khan # 48",
+      "partyCode": "#48",
+      "type": "credit",
+      "openingBalance": 0,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_105",
+      "srNo": 105,
+      "name": "Blossom # 58",
+      "partyCode": "#58",
+      "type": "credit",
+      "openingBalance": 0,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_106",
+      "srNo": 106,
+      "name": "Petal # 73",
+      "partyCode": "#73",
+      "type": "credit",
+      "openingBalance": 643950,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_107",
+      "srNo": 107,
+      "name": "Florist Gurmani # 87",
+      "partyCode": "#87",
+      "type": "credit",
+      "openingBalance": 242800,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_108",
+      "srNo": 108,
+      "name": "GULBAN # 101",
+      "partyCode": "#101",
+      "type": "credit",
+      "openingBalance": 5405,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_109",
+      "srNo": 109,
+      "name": "FLOWR GALRIA # 105",
+      "partyCode": "#105",
+      "type": "credit",
+      "openingBalance": 82400,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_110",
+      "srNo": 110,
+      "name": "Rehan # 112",
+      "partyCode": "#112",
+      "type": "credit",
+      "openingBalance": 68470,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_112",
+      "srNo": 112,
+      "name": "Ammad.Isb",
+      "partyCode": "ISB",
+      "type": "credit",
+      "openingBalance": 0,
+      "city": "Islamabad"
+    },
+    {
+      "id": "p_113",
+      "srNo": 113,
+      "name": "Whimsical Bloom (Arslan)",
+      "partyCode": "WB",
+      "type": "credit",
+      "openingBalance": 0,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_114",
+      "srNo": 114,
+      "name": "Hajra (Jannat)",
+      "partyCode": "HJ",
+      "type": "credit",
+      "openingBalance": 0,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_115",
+      "srNo": 115,
+      "name": "Nawaz",
+      "partyCode": "NWZ",
+      "type": "credit",
+      "openingBalance": 88800,
+      "city": "Lahore"
+    },
+    {
+      "id": "p_116",
+      "srNo": 116,
+      "name": "Umer Gujarat",
+      "partyCode": "GJT",
+      "type": "credit",
+      "openingBalance": 20000,
+      "city": "Gujrat"
+    }
+  ],
+  "sales": [
+    {
+      "id": "s_dec1_110",
+      "date": "2026-12-01",
+      "billNo": "3472, 3486",
+      "partyId": "p_110",
+      "mode": "credit",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 380,
+          "rate": 230
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 325,
+          "rate": 230
+        },
+        {
+          "varietyId": "spray_rose",
+          "units": 30,
+          "rate": 260
+        }
+      ],
+      "paidCash": 0,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_116",
+      "date": "2026-12-01",
+      "billNo": "3485",
+      "partyId": "p_116",
+      "mode": "credit",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 170,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 100,
+          "rate": 240
+        }
+      ],
+      "paidCash": 0,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_117",
+      "date": "2026-12-01",
+      "billNo": "3473",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 400,
+          "rate": 230
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 250,
+          "rate": 240
+        }
+      ],
+      "paidCash": 152000,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_118",
+      "date": "2026-12-01",
+      "billNo": "3474",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 110,
+          "rate": 240
+        },
+        {
+          "varietyId": "spray_rose",
+          "units": 20,
+          "rate": 280
+        }
+      ],
+      "paidCash": 32000,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_119",
+      "date": "2026-12-01",
+      "billNo": "3475",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "gypso_imp",
+          "units": 25,
+          "rate": 240
+        }
+      ],
+      "paidCash": 6000,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_120",
+      "date": "2026-12-01",
+      "billNo": "3476",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 50,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 50,
+          "rate": 240
+        },
+        {
+          "varietyId": "spray_rose",
+          "units": 10,
+          "rate": 280
+        }
+      ],
+      "paidCash": 26800,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_121",
+      "date": "2026-12-01",
+      "billNo": "3477",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 30,
+          "rate": 240
+        }
+      ],
+      "paidCash": 7200,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_122",
+      "date": "2026-12-01",
+      "billNo": "3478",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 60,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 100,
+          "rate": 240
+        }
+      ],
+      "paidCash": 38400,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_123",
+      "date": "2026-12-01",
+      "billNo": "3479",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 50,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 269,
+          "rate": 240
+        }
+      ],
+      "paidCash": 76560,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_124",
+      "date": "2026-12-01",
+      "billNo": "3480",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 100,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 50,
+          "rate": 240
+        },
+        {
+          "varietyId": "spray_rose",
+          "units": 10,
+          "rate": 280
+        }
+      ],
+      "paidCash": 38800,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_125",
+      "date": "2026-12-01",
+      "billNo": "3481",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 70,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 75,
+          "rate": 240
+        },
+        {
+          "varietyId": "spray_rose",
+          "units": 10,
+          "rate": 280
+        }
+      ],
+      "paidCash": 37600,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_126",
+      "date": "2026-12-01",
+      "billNo": "3482",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 20,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 50,
+          "rate": 240
+        }
+      ],
+      "paidCash": 16800,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_127",
+      "date": "2026-12-01",
+      "billNo": "3483",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 20,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 50,
+          "rate": 240
+        }
+      ],
+      "paidCash": 16800,
+      "discount": 0
+    },
+    {
+      "id": "s_dec1_128",
+      "date": "2026-12-01",
+      "billNo": "3484",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 80,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 25,
+          "rate": 240
+        },
+        {
+          "varietyId": "spray_rose",
+          "units": 10,
+          "rate": 280
+        }
+      ],
+      "paidCash": 28000,
+      "discount": 0
+    },
+    {
+      "id": "s_dec2_110",
+      "date": "2026-12-02",
+      "billNo": "3494",
+      "partyId": "p_110",
+      "mode": "credit",
+      "lines": [
+        {
+          "varietyId": "gypso_imp",
+          "units": 25,
+          "rate": 230
+        }
+      ],
+      "paidCash": 0,
+      "discount": 0
+    },
+    {
+      "id": "s_dec2_117",
+      "date": "2026-12-02",
+      "billNo": "3487",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 26,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 136,
+          "rate": 240
+        }
+      ],
+      "paidCash": 38880,
+      "discount": 0
+    },
+    {
+      "id": "s_dec2_118",
+      "date": "2026-12-02",
+      "billNo": "3488",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "gypso_imp",
+          "units": 25,
+          "rate": 240
+        }
+      ],
+      "paidCash": 6000,
+      "discount": 0
+    },
+    {
+      "id": "s_dec2_119",
+      "date": "2026-12-02",
+      "billNo": "3489",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "gypso_imp",
+          "units": 25,
+          "rate": 240
+        }
+      ],
+      "paidCash": 6000,
+      "discount": 0
+    },
+    {
+      "id": "s_dec2_120",
+      "date": "2026-12-02",
+      "billNo": "3490",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 30,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 50,
+          "rate": 240
+        }
+      ],
+      "paidCash": 19200,
+      "discount": 0
+    },
+    {
+      "id": "s_dec2_121",
+      "date": "2026-12-02",
+      "billNo": "3419",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 30,
+          "rate": 240
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 300,
+          "rate": 240
+        }
+      ],
+      "paidCash": 79200,
+      "discount": 0
+    },
+    {
+      "id": "s_dec2_122",
+      "date": "2026-12-02",
+      "billNo": "3492",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 60,
+          "rate": 240
+        }
+      ],
+      "paidCash": 14400,
+      "discount": 0
+    },
+    {
+      "id": "s_dec2_123",
+      "date": "2026-12-02",
+      "billNo": "3493",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 20,
+          "rate": 240
+        }
+      ],
+      "paidCash": 4800,
+      "discount": 0
+    },
+    {
+      "id": "s_dec2_124",
+      "date": "2026-12-02",
+      "billNo": "3495",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 150,
+          "rate": 230
+        },
+        {
+          "varietyId": "gypso_imp",
+          "units": 200,
+          "rate": 240
+        }
+      ],
+      "paidCash": 82500,
+      "discount": 0
+    },
+    {
+      "id": "s_dec3_110",
+      "date": "2026-12-03",
+      "billNo": "3498",
+      "partyId": "p_110",
+      "mode": "credit",
+      "lines": [
+        {
+          "varietyId": "gypso_imp",
+          "units": 50,
+          "rate": 230
+        }
+      ],
+      "paidCash": 0,
+      "discount": 0
+    },
+    {
+      "id": "s_dec3_117",
+      "date": "2026-12-03",
+      "billNo": "3496",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "rose_imp",
+          "units": 50,
+          "rate": 240
+        }
+      ],
+      "paidCash": 12000,
+      "discount": 0
+    },
+    {
+      "id": "s_dec3_118",
+      "date": "2026-12-03",
+      "billNo": "3497",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "gypso_imp",
+          "units": 30,
+          "rate": 240
+        }
+      ],
+      "paidCash": 7200,
+      "discount": 0
+    },
+    {
+      "id": "s_dec3_119",
+      "date": "2026-12-03",
+      "billNo": "3499",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "gypso_imp",
+          "units": 25,
+          "rate": 240
+        }
+      ],
+      "paidCash": 6000,
+      "discount": 0
+    },
+    {
+      "id": "s_dec3_120",
+      "date": "2026-12-03",
+      "billNo": "3500",
+      "partyId": "cash_sale",
+      "mode": "cash",
+      "lines": [
+        {
+          "varietyId": "gypso_imp",
+          "units": 187,
+          "rate": 240
+        }
+      ],
+      "paidCash": 44880,
+      "discount": 0
+    }
+  ],
+  "payments": [
+    {
+      "id": "pay_dec1_107",
+      "date": "2026-12-01",
+      "partyId": "p_107",
+      "amount": 29000,
+      "discount": 0,
+      "method": "JazzCash",
+      "notes": "Cash.Jazz"
+    },
+    {
+      "id": "pay_dec1_110",
+      "date": "2026-12-01",
+      "partyId": "p_110",
+      "amount": 49788,
+      "discount": 0,
+      "method": "Cash",
+      "notes": "Received Cash"
+    },
+    {
+      "id": "pay_dec1_115",
+      "date": "2026-12-01",
+      "partyId": "p_115",
+      "amount": 50000,
+      "discount": 0,
+      "method": "Cash",
+      "notes": "Received Cash"
+    },
+    {
+      "id": "pay_dec1_116",
+      "date": "2026-12-01",
+      "partyId": "p_116",
+      "amount": 20000,
+      "discount": 0,
+      "method": "Cash",
+      "notes": "Opening settlement"
+    },
+    {
+      "id": "pay_dec2_107",
+      "date": "2026-12-02",
+      "partyId": "p_107",
+      "amount": 40000,
+      "discount": 0,
+      "method": "Cash",
+      "notes": "Received Cash"
+    },
+    {
+      "id": "pay_dec3_115",
+      "date": "2026-12-03",
+      "partyId": "p_115",
+      "amount": 38800,
+      "discount": 0,
+      "method": "Cash",
+      "notes": "Final balance settlement"
+    }
+  ],
+  "deposits": [
+    {
+      "id": "dep_d1_bah1",
+      "date": "2026-12-01",
+      "channel": "BAH",
+      "mode": "Cash Deposit",
+      "reference": "BAH-1201-01",
+      "partyNote": "Bank Al Habib deposit slip #1",
+      "amount": 150000
+    },
+    {
+      "id": "dep_d1_bah2",
+      "date": "2026-12-01",
+      "channel": "BAH",
+      "mode": "Cash Deposit",
+      "reference": "BAH-1201-02",
+      "partyNote": "Bank Al Habib deposit slip #2",
+      "amount": 62200
+    },
+    {
+      "id": "dep_d1_mbl1",
+      "date": "2026-12-01",
+      "channel": "MBL",
+      "mode": "Cash Deposit",
+      "reference": "MBL-1201-01",
+      "partyNote": "Meezan Bank tranche #1",
+      "amount": 126500
+    },
+    {
+      "id": "dep_d1_mbl2",
+      "date": "2026-12-01",
+      "channel": "MBL",
+      "mode": "Online Transfer",
+      "reference": "MBL-1201-02",
+      "partyNote": "Meezan Bank tranche #2",
+      "amount": 19000
+    },
+    {
+      "id": "dep_d1_mbl3",
+      "date": "2026-12-01",
+      "channel": "MBL",
+      "mode": "Online Transfer",
+      "reference": "MBL-1201-03",
+      "partyNote": "Meezan Bank tranche #3",
+      "amount": 33500
+    },
+    {
+      "id": "dep_d1_mbl4",
+      "date": "2026-12-01",
+      "channel": "MBL",
+      "mode": "Online Transfer",
+      "reference": "MBL-1201-04",
+      "partyNote": "Meezan Bank tranche #4",
+      "amount": 6500
+    },
+    {
+      "id": "dep_d1_mbl5",
+      "date": "2026-12-01",
+      "channel": "MBL",
+      "mode": "Cash Deposit",
+      "reference": "MBL-1201-05",
+      "partyNote": "Meezan Bank tranche #5",
+      "amount": 40000
+    },
+    {
+      "id": "dep_d1_mbl6",
+      "date": "2026-12-01",
+      "channel": "MBL",
+      "mode": "Cash Deposit",
+      "reference": "MBL-1201-06",
+      "partyNote": "Meezan Bank tranche #6",
+      "amount": 30000
+    },
+    {
+      "id": "dep_d1_jc1",
+      "date": "2026-12-01",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1201-01",
+      "partyNote": "JazzCash settlement #1",
+      "amount": 6000
+    },
+    {
+      "id": "dep_d1_jc2",
+      "date": "2026-12-01",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1201-02",
+      "partyNote": "JazzCash settlement #2",
+      "amount": 6000
+    },
+    {
+      "id": "dep_d1_jc3",
+      "date": "2026-12-01",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1201-03",
+      "partyNote": "JazzCash settlement #3",
+      "amount": 1200
+    },
+    {
+      "id": "dep_d1_jc4",
+      "date": "2026-12-01",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1201-04",
+      "partyNote": "JazzCash settlement #4",
+      "amount": 1250
+    },
+    {
+      "id": "dep_d1_jc5",
+      "date": "2026-12-01",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1201-05",
+      "partyNote": "JazzCash settlement #5",
+      "amount": 2000
+    },
+    {
+      "id": "dep_d1_jc6",
+      "date": "2026-12-01",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1201-06",
+      "partyNote": "JazzCash settlement #6",
+      "amount": 13000
+    },
+    {
+      "id": "dep_d1_jc7",
+      "date": "2026-12-01",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1201-07",
+      "partyNote": "JazzCash settlement #7",
+      "amount": 15000
+    },
+    {
+      "id": "dep_d2_mbl1",
+      "date": "2026-12-02",
+      "channel": "MBL",
+      "mode": "Online Transfer",
+      "reference": "MBL-1202-01",
+      "partyNote": "Meezan Bank tranche #1",
+      "amount": 6000
+    },
+    {
+      "id": "dep_d2_mbl2",
+      "date": "2026-12-02",
+      "channel": "MBL",
+      "mode": "Cash Deposit",
+      "reference": "MBL-1202-02",
+      "partyNote": "Meezan Bank tranche #2",
+      "amount": 150000
+    },
+    {
+      "id": "dep_d2_mbl3",
+      "date": "2026-12-02",
+      "channel": "MBL",
+      "mode": "Online Transfer",
+      "reference": "MBL-1202-03",
+      "partyNote": "Meezan Bank tranche #3",
+      "amount": 4500
+    },
+    {
+      "id": "dep_d2_mbl4",
+      "date": "2026-12-02",
+      "channel": "MBL",
+      "mode": "Online Transfer",
+      "reference": "MBL-1202-04",
+      "partyNote": "Meezan Bank tranche #4",
+      "amount": 3830
+    },
+    {
+      "id": "dep_d2_mbl5",
+      "date": "2026-12-02",
+      "channel": "MBL",
+      "mode": "Online Transfer",
+      "reference": "MBL-1202-05",
+      "partyNote": "Meezan Bank tranche #5",
+      "amount": 2400
+    },
+    {
+      "id": "dep_d2_mbl6",
+      "date": "2026-12-02",
+      "channel": "MBL",
+      "mode": "Online Transfer",
+      "reference": "MBL-1202-06",
+      "partyNote": "Meezan Bank tranche #6",
+      "amount": 13000
+    },
+    {
+      "id": "dep_d2_mbl7",
+      "date": "2026-12-02",
+      "channel": "MBL",
+      "mode": "Cash Deposit",
+      "reference": "MBL-1202-07",
+      "partyNote": "Meezan Bank tranche #7",
+      "amount": 25000
+    },
+    {
+      "id": "dep_d2_jc1",
+      "date": "2026-12-02",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1202-01",
+      "partyNote": "JazzCash settlement #1",
+      "amount": 6000
+    },
+    {
+      "id": "dep_d2_jc2",
+      "date": "2026-12-02",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1202-02",
+      "partyNote": "JazzCash settlement #2",
+      "amount": 6000
+    },
+    {
+      "id": "dep_d2_jc3",
+      "date": "2026-12-02",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1202-03",
+      "partyNote": "JazzCash settlement #3",
+      "amount": 22000
+    },
+    {
+      "id": "dep_d2_jc4",
+      "date": "2026-12-02",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1202-04",
+      "partyNote": "JazzCash settlement #4",
+      "amount": 6000
+    },
+    {
+      "id": "dep_d2_jc5",
+      "date": "2026-12-02",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1202-05",
+      "partyNote": "JazzCash settlement #5",
+      "amount": 6000
+    },
+    {
+      "id": "dep_d2_jc6",
+      "date": "2026-12-02",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1202-06",
+      "partyNote": "JazzCash settlement #6",
+      "amount": 1250
+    },
+    {
+      "id": "dep_d2_jc7",
+      "date": "2026-12-02",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1202-07",
+      "partyNote": "JazzCash settlement #7",
+      "amount": 7500
+    },
+    {
+      "id": "dep_d2_jc8",
+      "date": "2026-12-02",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1202-08",
+      "partyNote": "JazzCash settlement #8",
+      "amount": 4900
+    },
+    {
+      "id": "dep_d3_mbl1",
+      "date": "2026-12-03",
+      "channel": "MBL",
+      "mode": "Online Transfer",
+      "reference": "MBL-1203-01",
+      "partyNote": "Meezan Bank tranche #1",
+      "amount": 6000
+    },
+    {
+      "id": "dep_d3_mbl2",
+      "date": "2026-12-03",
+      "channel": "MBL",
+      "mode": "Cash Deposit",
+      "reference": "MBL-1203-02",
+      "partyNote": "Meezan Bank tranche #2",
+      "amount": 30000
+    },
+    {
+      "id": "dep_d3_mbl3",
+      "date": "2026-12-03",
+      "channel": "MBL",
+      "mode": "Online Transfer",
+      "reference": "MBL-1203-03",
+      "partyNote": "Meezan Bank tranche #3",
+      "amount": 13500
+    },
+    {
+      "id": "dep_d3_mbl4",
+      "date": "2026-12-03",
+      "channel": "MBL",
+      "mode": "Cash Deposit",
+      "reference": "MBL-1203-04",
+      "partyNote": "Meezan Bank counter cash deposit",
+      "amount": 175000
+    },
+    {
+      "id": "dep_d3_jc1",
+      "date": "2026-12-03",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1203-01",
+      "partyNote": "JazzCash settlement #1",
+      "amount": 6000
+    },
+    {
+      "id": "dep_d3_jc2",
+      "date": "2026-12-03",
+      "channel": "JazzCash",
+      "mode": "Online Transfer",
+      "reference": "JC-1203-02",
+      "partyNote": "JazzCash settlement #2",
+      "amount": 7500
+    }
+  ],
+  "expenses": [
+    {
+      "id": "exp_dec2_boss",
+      "date": "2026-12-02",
+      "category": "Paid to Boss",
+      "description": "Cash remittance paid to Boss",
+      "amount": 61628
+    }
+  ],
+  "purchases": [],
+  "wastage": [],
+  "karachiShipments": []
+}

@@ -1,0 +1,376 @@
+import { DECEMBER_2026_SEED } from '../data/december2026Seed';
+import { LedgerState, ProofAttachment } from '../types/ledger';
+import { migrateKarachiBillsInState } from '../utils/cashLedgerSync';
+
+export interface AuthStatus {
+  configured: boolean;
+  mode: 'env' | 'claimed' | 'unclaimed';
+  authenticated: boolean;
+}
+
+// Keep session token strictly in JS memory (never localStorage/sessionStorage)
+let memoryToken: string | null = null;
+let onUnauthorizedHandler: (() => void) | null = null;
+
+export function setOnUnauthorized(handler: () => void): void {
+  onUnauthorizedHandler = handler;
+}
+
+export function clearSessionToken(): void {
+  memoryToken = null;
+}
+
+export function hasSessionToken(): boolean {
+  return memoryToken !== null;
+}
+
+function getAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra || {}) };
+  if (memoryToken) {
+    headers.Authorization = `Bearer ${memoryToken}`;
+  }
+  return headers;
+}
+
+export function normalizeLedgerState(raw: LedgerState): LedgerState {
+  const parties = raw.parties.filter((p) => p.type !== 'cash');
+  const sales = raw.sales.map((s) =>
+    s.mode === 'cash' && s.partyId !== 'cash_sale'
+      ? { ...s, partyId: 'cash_sale' }
+      : s
+  );
+  const base: LedgerState = {
+    ...raw,
+    version: typeof raw.version === 'number' ? raw.version : 1,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+    config: {
+      ...DECEMBER_2026_SEED.config,
+      ...raw.config,
+      expenseCategories: Array.isArray(raw.config?.expenseCategories)
+        ? raw.config.expenseCategories
+        : DECEMBER_2026_SEED.config.expenseCategories,
+      suppliers: Array.isArray(raw.config?.suppliers)
+        ? raw.config.suppliers
+        : DECEMBER_2026_SEED.config.suppliers,
+    },
+    varieties: raw.varieties,
+    parties,
+    sales,
+    payments: raw.payments,
+    deposits: raw.deposits,
+    expenses: raw.expenses,
+    purchases: Array.isArray(raw.purchases) ? raw.purchases : [],
+    wastage: Array.isArray(raw.wastage) ? raw.wastage : [],
+    karachiShipments: Array.isArray(raw.karachiShipments) ? raw.karachiShipments : [],
+  };
+  return migrateKarachiBillsInState(base).state;
+}
+
+export function parseLedgerBackup(jsonText: string): LedgerState {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    throw new Error('File is not valid JSON.');
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Backup file must contain a JSON object.');
+  }
+
+  const candidate =
+    'data' in parsed && (parsed as { data?: unknown }).data && typeof (parsed as { data?: unknown }).data === 'object'
+      ? (parsed as { data: Record<string, unknown> }).data
+      : (parsed as Record<string, unknown>);
+
+  const requiredArrays = [
+    'varieties',
+    'parties',
+    'sales',
+    'payments',
+    'deposits',
+    'expenses',
+  ] as const;
+
+  for (const key of requiredArrays) {
+    if (!Array.isArray(candidate[key])) {
+      throw new Error(`Backup is missing required "${key}" list.`);
+    }
+  }
+
+  const cfg = candidate.config as Record<string, unknown> | undefined;
+  if (
+    !cfg ||
+    typeof cfg !== 'object' ||
+    typeof cfg.companyName !== 'string' ||
+    typeof cfg.openingCashBalance !== 'number' ||
+    !Number.isFinite(cfg.openingCashBalance)
+  ) {
+    throw new Error('Backup is missing valid ledger config.');
+  }
+
+  return normalizeLedgerState(candidate as unknown as LedgerState);
+}
+
+export async function fetchAuthStatus(): Promise<AuthStatus> {
+  const res = await fetch('/api/auth/status', {
+    headers: getAuthHeaders(),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error('Unable to check authentication status');
+  }
+  return (await res.json()) as AuthStatus;
+}
+
+export async function setupInitialPassword(password: string): Promise<AuthStatus> {
+  const res = await fetch('/api/auth/setup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  const body = (await res.json()) as { token?: string; mode?: 'claimed'; error?: string };
+  if (!res.ok || !body.token) {
+    throw new Error(body.error || 'Failed to set initial password');
+  }
+  memoryToken = body.token;
+  return { configured: true, mode: body.mode || 'claimed', authenticated: true };
+}
+
+export async function loginWithPassword(password: string): Promise<AuthStatus> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  const body = (await res.json()) as {
+    token?: string;
+    mode?: 'env' | 'claimed';
+    error?: string;
+  };
+  if (!res.ok || !body.token) {
+    throw new Error(body.error || 'Invalid password');
+  }
+  memoryToken = body.token;
+  return { configured: true, mode: body.mode || 'claimed', authenticated: true };
+}
+
+export async function changeAdminPassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  const res = await fetch('/api/auth/change-password', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  const body = (await res.json()) as { ok?: boolean; error?: string };
+  if (res.status === 401 && body.error === 'Authentication required') {
+    memoryToken = null;
+    onUnauthorizedHandler?.();
+    throw new Error('Session expired. Please log in again.');
+  }
+  if (!res.ok) {
+    throw new Error(body.error || 'Failed to update password');
+  }
+}
+
+export async function loadLedgerState(): Promise<LedgerState> {
+  const res = await fetch('/api/ledger', {
+    headers: getAuthHeaders(),
+    cache: 'no-store',
+  });
+  if (res.status === 401) {
+    memoryToken = null;
+    onUnauthorizedHandler?.();
+    throw new Error('Authentication required');
+  }
+  if (!res.ok) {
+    throw new Error('Failed to load ledger from server');
+  }
+  const json = (await res.json()) as { data?: LedgerState | null };
+  if (json.data && Array.isArray(json.data.parties)) {
+    const raw = json.data;
+    const hadLegacyCash =
+      raw.parties.some((p) => p.type === 'cash') ||
+      raw.sales.some((s) => s.mode === 'cash' && s.partyId !== 'cash_sale');
+    const normalized = normalizeLedgerState(raw);
+    const hadKarachiMigration =
+      normalized.parties.length !== raw.parties.filter((p) => p.type !== 'cash').length ||
+      normalized.sales.length !== raw.sales.length;
+    if (hadLegacyCash || hadKarachiMigration) {
+      void saveLedgerState(normalized).catch(() => {
+        // Keep normalized in-memory state even if silent migration save fails
+      });
+    }
+    return normalized;
+  }
+
+  // First boot: seed server with Gulf International Traders December 2026 data
+  await saveLedgerState(DECEMBER_2026_SEED);
+  return DECEMBER_2026_SEED;
+}
+
+export async function saveLedgerState(state: LedgerState): Promise<void> {
+  const payload: LedgerState = {
+    ...normalizeLedgerState(state),
+    updatedAt: new Date().toISOString(),
+  };
+  const res = await fetch('/api/ledger', {
+    method: 'PUT',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 401) {
+    memoryToken = null;
+    onUnauthorizedHandler?.();
+    throw new Error('Authentication required');
+  }
+  if (!res.ok) {
+    throw new Error('Failed to save ledger to server');
+  }
+}
+
+export async function resetToDecemberSeed(): Promise<LedgerState> {
+  const res = await fetch('/api/ledger', {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+  });
+  if (res.status === 401) {
+    memoryToken = null;
+    onUnauthorizedHandler?.();
+    throw new Error('Authentication required');
+  }
+  if (!res.ok) {
+    throw new Error('Failed to reset ledger on server');
+  }
+  await saveLedgerState(DECEMBER_2026_SEED);
+  return DECEMBER_2026_SEED;
+}
+
+function handleUnauthorizedIfNeeded(res: Response): void {
+  if (res.status === 401) {
+    memoryToken = null;
+    onUnauthorizedHandler?.();
+    throw new Error('Authentication required');
+  }
+}
+
+const ALLOWED_PROOF_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_DIMENSION = 1600;
+
+function readBlobAsBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = result.indexOf(',');
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Could not read image file.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function compressProofImageIfNeeded(file: File): Promise<{ blob: Blob; fileName: string }> {
+  if (file.type === 'image/gif' || file.size <= 1.2 * 1024 * 1024) {
+    return { blob: file, fileName: file.name };
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not decode image file.'));
+      el.src = objectUrl;
+    });
+
+    const maxSide = Math.max(img.naturalWidth, img.naturalHeight);
+    const scale = maxSide > MAX_IMAGE_DIMENSION ? MAX_IMAGE_DIMENSION / maxSide : 1;
+    const targetW = Math.max(1, Math.round(img.naturalWidth * scale));
+    const targetH = Math.max(1, Math.round(img.naturalHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return { blob: file, fileName: file.name };
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const compressed = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.84)
+    );
+    if (!compressed || compressed.size >= file.size) {
+      return { blob: file, fileName: file.name };
+    }
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'receipt';
+    return { blob: compressed, fileName: `${baseName}.jpg` };
+  } catch {
+    return { blob: file, fileName: file.name };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function uploadProofImage(file: File): Promise<ProofAttachment> {
+  if (!ALLOWED_PROOF_MIME_TYPES.has(file.type)) {
+    throw new Error('Please choose a JPEG, PNG, WebP, or GIF picture.');
+  }
+  if (file.size > 20 * 1024 * 1024) {
+    throw new Error('Original image is too large (max 20 MB before optimization).');
+  }
+
+  const prepared = await compressProofImageIfNeeded(file);
+  if (prepared.blob.size > MAX_PROOF_BYTES) {
+    throw new Error('Image exceeds the 5 MB upload limit. Please use a smaller picture.');
+  }
+
+  const base64Data = await readBlobAsBase64(prepared.blob);
+  const res = await fetch('/api/proofs', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      fileName: prepared.fileName,
+      base64Data,
+    }),
+  });
+  handleUnauthorizedIfNeeded(res);
+  const body = (await res.json()) as { proof?: ProofAttachment; error?: string };
+  if (!res.ok || !body.proof) {
+    throw new Error(body.error || 'Could not upload proof picture.');
+  }
+  return body.proof;
+}
+
+export async function fetchProofBlobUrl(proofId: string): Promise<string> {
+  const res = await fetch(`/api/proofs/${encodeURIComponent(proofId)}`, {
+    headers: getAuthHeaders(),
+    cache: 'no-store',
+  });
+  handleUnauthorizedIfNeeded(res);
+  if (!res.ok) {
+    throw new Error('Could not load proof picture.');
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
+export async function deleteProofImage(proofId: string): Promise<void> {
+  const res = await fetch(`/api/proofs/${encodeURIComponent(proofId)}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+  });
+  handleUnauthorizedIfNeeded(res);
+  if (!res.ok && res.status !== 404) {
+    throw new Error('Could not delete proof picture.');
+  }
+}
+
+
