@@ -269,7 +269,7 @@ export const SummarySheet: React.FC<SummarySheetProps> = ({
             <thead>
               <tr>
                 <th colSpan={3} className={`${SHEET_BORDER} ${SHEET_BANNER} px-3 py-2 text-center text-sm`}>
-                  Lahore Branch · {state.config.managerName}
+                  Lahore Branch
                 </th>
               </tr>
               <tr>

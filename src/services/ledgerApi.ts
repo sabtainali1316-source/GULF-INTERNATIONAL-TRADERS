@@ -46,6 +46,11 @@ export function normalizeLedgerState(raw: LedgerState): LedgerState {
     config: {
       ...DECEMBER_2026_SEED.config,
       ...raw.config,
+      managerName:
+        typeof raw.config?.managerName === 'string' &&
+        raw.config.managerName.trim().toLowerCase() === 'waheed'
+          ? ''
+          : (raw.config?.managerName ?? ''),
       expenseCategories: Array.isArray(raw.config?.expenseCategories)
         ? raw.config.expenseCategories
         : DECEMBER_2026_SEED.config.expenseCategories,
@@ -207,8 +212,28 @@ export async function loadLedgerState(): Promise<LedgerState> {
   }
 
   // First boot: seed server with Gulf International Traders December 2026 data
-  await saveLedgerState(DECEMBER_2026_SEED);
+  void saveLedgerState(DECEMBER_2026_SEED).catch(() => {
+    // Allow app to open cleanly even if local server cache write fails
+  });
   return DECEMBER_2026_SEED;
+}
+
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const text = await res.text();
+    if (text) {
+      const parsed = JSON.parse(text) as { error?: unknown };
+      if (typeof parsed.error === 'string' && parsed.error.trim()) {
+        return parsed.error.trim();
+      }
+    }
+  } catch {
+    // Ignore non-JSON error responses
+  }
+  if (res.status === 413) {
+    return 'Ledger data exceeds server size limit.';
+  }
+  return `${fallback} (HTTP ${res.status})`;
 }
 
 export async function saveLedgerState(state: LedgerState): Promise<void> {
@@ -216,18 +241,43 @@ export async function saveLedgerState(state: LedgerState): Promise<void> {
     ...normalizeLedgerState(state),
     updatedAt: new Date().toISOString(),
   };
-  const res = await fetch('/api/ledger', {
-    method: 'PUT',
-    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify(payload),
-  });
+  const body = JSON.stringify(payload);
+  const headers = getAuthHeaders({ 'Content-Type': 'application/json' });
+
+  let res: Response;
+  try {
+    res = await fetch('/api/ledger', {
+      method: 'PUT',
+      headers,
+      body,
+    });
+  } catch {
+    await new Promise((resolve) => window.setTimeout(resolve, 300));
+    res = await fetch('/api/ledger', {
+      method: 'POST',
+      headers,
+      body,
+    });
+  }
+
+  if (res.status === 405 || res.status === 502 || res.status === 503 || res.status === 504) {
+    if (res.status !== 405) {
+      await new Promise((resolve) => window.setTimeout(resolve, 300));
+    }
+    res = await fetch('/api/ledger', {
+      method: 'POST',
+      headers,
+      body,
+    });
+  }
+
   if (res.status === 401) {
     memoryToken = null;
     onUnauthorizedHandler?.();
     throw new Error('Authentication required');
   }
   if (!res.ok) {
-    throw new Error('Failed to save ledger to server');
+    throw new Error(await readErrorMessage(res, 'Failed to save ledger to server'));
   }
 }
 

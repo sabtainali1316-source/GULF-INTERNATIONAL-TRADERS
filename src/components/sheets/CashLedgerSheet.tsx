@@ -299,7 +299,7 @@ export const CashLedgerSheet: React.FC<CashLedgerSheetProps> = ({
                 colSpan={3 + trancheCols.length}
                 className={`${SHEET_BORDER} ${SHEET_BANNER} px-3 py-2 text-left text-sm`}
               >
-                {state.config.branchName} · December 2026 ({state.config.managerName})
+                {state.config.branchName} · December 2026
               </th>
             </tr>
 

@@ -6,7 +6,7 @@ export const DECEMBER_2026_SEED: LedgerState = {
   config: {
     companyName: 'Gulf International Traders',
     branchName: 'Lahore Branch',
-    managerName: 'Waheed',
+    managerName: '',
     currency: 'PKR',
     openingCashBalance: 222853,
     periodStart: '2026-12-01',

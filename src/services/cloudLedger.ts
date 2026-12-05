@@ -222,10 +222,12 @@ function sanitizeConfig(cfg: LedgerConfig): LedgerConfig {
     .map((item) => clampStr(item, 120))
     .filter((item) => item.length > 0);
 
+  const rawManagerName = clampStr(cfg.managerName, 120);
+
   return {
     companyName: safeNonEmptyStr(cfg.companyName, 160, 'Gulf International Traders'),
     branchName: clampStr(cfg.branchName, 120),
-    managerName: clampStr(cfg.managerName, 120),
+    managerName: rawManagerName.trim().toLowerCase() === 'waheed' ? '' : rawManagerName,
     currency: safeNonEmptyStr(cfg.currency, 16, 'PKR'),
     openingCashBalance: safeNum(cfg.openingCashBalance, 0),
     periodStart: safeDate(cfg.periodStart, '2026-12-01'),

@@ -195,13 +195,13 @@ function wrapPrintableDocument(
       <h1>${escapeHtml(heading)}</h1>
     </div>
     <div class="meta-right">
-      <div class="meta-label">${escapeHtml(metaLabel)} · Manager: ${escapeHtml(state.config.managerName)}</div>
+      <div class="meta-label">${escapeHtml(metaLabel)}</div>
       <div class="meta-val">${escapeHtml(metaValue)}</div>
     </div>
   </div>
   ${bodyContent}
   <div class="footer-sign">
-    <div class="sign-line">Prepared By (${escapeHtml(state.config.managerName)})</div>
+    <div class="sign-line">Prepared By</div>
     <div class="sign-line">Checked &amp; Approved By</div>
   </div>
 </body>
@@ -1836,7 +1836,7 @@ export function buildKarachiChallanHtml(
     <tbody>
       <tr>
         <th style="width:18%;">From Branch</th>
-        <td>${escapeHtml(state.config.branchName)} (${escapeHtml(state.config.managerName)})</td>
+        <td>${escapeHtml(state.config.branchName)}</td>
         <th style="width:18%;">Destination</th>
         <td><strong>Karachi</strong> — ${escapeHtml(shipment.receiverName || 'Karachi Branch')}</td>
       </tr>
@@ -2426,7 +2426,7 @@ export function buildCombinedReportPacketHtml(
           <h1>Complete Ledger Report Packet</h1>
         </div>
         <div class="meta-right">
-          <div class="meta-label">Manager: ${escapeHtml(state.config.managerName)} · Saved ${escapeHtml(generatedLabel)}</div>
+          <div class="meta-label">Saved ${escapeHtml(generatedLabel)}</div>
           <div class="meta-val">${escapeHtml(formatDisplayDate(options.reportDate))}</div>
         </div>
       </div>
@@ -2482,7 +2482,7 @@ export function buildCombinedReportPacketHtml(
       </table>
 
       <div class="footer-sign">
-        <div class="sign-line">Prepared By (${escapeHtml(state.config.managerName)})</div>
+        <div class="sign-line">Prepared By</div>
         <div class="sign-line">Checked &amp; Approved By</div>
       </div>
     </section>`

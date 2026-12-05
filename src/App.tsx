@@ -343,7 +343,13 @@ export default function App() {
         }
 
         if (localIsDefaultSeed || cloudTime > localTime) {
-          await saveLedgerState(loaded.state);
+          try {
+            await saveLedgerState(loaded.state);
+          } catch (localErr) {
+            if (localErr instanceof Error && localErr.message === 'Authentication required') {
+              throw localErr;
+            }
+          }
           setState(loaded.state);
           setCloudMeta(loaded.meta);
           const dates = getAllActiveDates(loaded.state);
@@ -396,8 +402,17 @@ export default function App() {
         ...updater(prev),
         updatedAt: new Date().toISOString(),
       };
-      void saveLedgerState(next).catch(() => {
-        showToast('Could not save changes to server');
+      void saveLedgerState(next).catch((err) => {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg === 'Authentication required') return;
+        const hasCloudAutoSync = Boolean(
+          cloudUserRef.current?.emailVerified &&
+            cloudAutoSyncRef.current &&
+            !cloudConflictRef.current
+        );
+        if (!hasCloudAutoSync) {
+          showToast(msg || 'Could not save changes to server');
+        }
       });
       scheduleCloudAutoSave(next);
       return next;
@@ -609,22 +624,46 @@ export default function App() {
         ...state,
         updatedAt: new Date().toISOString(),
       };
-      await saveLedgerState(stamped);
+      let localSaved = false;
+      let localError: unknown = null;
+      try {
+        await saveLedgerState(stamped);
+        localSaved = true;
+      } catch (err) {
+        if (err instanceof Error && err.message === 'Authentication required') {
+          throw err;
+        }
+        localError = err;
+      }
       setState(stamped);
 
       const activeUser = cloudUserRef.current;
       if (activeUser && activeUser.emailVerified && !cloudConflictRef.current) {
-        const res = await saveCloudLedger(activeUser.uid, stamped, {
-          autoSync: cloudAutoSyncRef.current,
-        });
-        setCloudMeta(res.meta);
-        showToast(
-          res.skippedNoChanges
-            ? 'All data saved & already up to date in Cloud'
-            : 'All data saved locally & to Cloud'
-        );
-      } else {
+        try {
+          const res = await saveCloudLedger(activeUser.uid, stamped, {
+            autoSync: cloudAutoSyncRef.current,
+          });
+          setCloudMeta(res.meta);
+          if (localSaved) {
+            showToast(
+              res.skippedNoChanges
+                ? 'All data saved & already up to date in Cloud'
+                : 'All data saved locally & to Cloud'
+            );
+          } else {
+            showToast('Saved to Cloud (local server backup unavailable)');
+          }
+        } catch (cloudErr) {
+          if (localSaved) {
+            showToast(`Saved locally · ${formatCloudErrorMessage(cloudErr)}`);
+          } else {
+            throw cloudErr;
+          }
+        }
+      } else if (localSaved) {
         showToast('Saved locally · Connect Cloud Save so data survives rebuilds');
+      } else {
+        throw localError || new Error('Failed to save ledger to server');
       }
 
       setJustSaved(true);
@@ -690,7 +729,15 @@ export default function App() {
         ...current,
         updatedAt: new Date().toISOString(),
       };
-      await saveLedgerState(stamped);
+      let localSaved = false;
+      try {
+        await saveLedgerState(stamped);
+        localSaved = true;
+      } catch (localErr) {
+        if (localErr instanceof Error && localErr.message === 'Authentication required') {
+          throw localErr;
+        }
+      }
       const res = await saveCloudLedger(user.uid, stamped, {
         autoSync: cloudAutoSyncRef.current,
         forceFull: true,
@@ -698,9 +745,16 @@ export default function App() {
       setState(stamped);
       setCloudMeta(res.meta);
       setCloudConflict(null);
-      showToast('All ledger data saved permanently to Cloud');
+      showToast(
+        localSaved
+          ? 'All ledger data saved permanently to Cloud'
+          : 'Saved to Cloud (local server backup unavailable)'
+      );
     } catch (err) {
-      showToast(formatCloudErrorMessage(err));
+      const msg = formatCloudErrorMessage(err);
+      if (msg !== 'Authentication required') {
+        showToast(msg);
+      }
     } finally {
       setCloudBusy(false);
     }
@@ -721,7 +775,13 @@ export default function App() {
         showToast('No saved cloud ledger found for this account');
         return;
       }
-      await saveLedgerState(loaded.state);
+      try {
+        await saveLedgerState(loaded.state);
+      } catch (localErr) {
+        if (localErr instanceof Error && localErr.message === 'Authentication required') {
+          throw localErr;
+        }
+      }
       setState(loaded.state);
       setCloudMeta(loaded.meta);
       setCloudAutoSync(loaded.meta.autoSync);
@@ -731,7 +791,10 @@ export default function App() {
       if (dates.length > 0) setWorkingDate(dates[dates.length - 1]);
       showToast('Restored ledger data from Cloud');
     } catch (err) {
-      showToast(formatCloudErrorMessage(err));
+      const msg = formatCloudErrorMessage(err);
+      if (msg !== 'Authentication required') {
+        showToast(msg);
+      }
     } finally {
       setCloudBusy(false);
     }
@@ -807,8 +870,19 @@ export default function App() {
               ...parsed,
               updatedAt: new Date().toISOString(),
             };
-            void saveLedgerState(stamped)
-              .then(async () => {
+            void (async () => {
+              try {
+                let localSaved = false;
+                let localError: unknown = null;
+                try {
+                  await saveLedgerState(stamped);
+                  localSaved = true;
+                } catch (localErr) {
+                  if (localErr instanceof Error && localErr.message === 'Authentication required') {
+                    throw localErr;
+                  }
+                  localError = localErr;
+                }
                 setState(stamped);
                 const user = cloudUserRef.current;
                 if (user && user.emailVerified && cloudAutoSyncRef.current) {
@@ -817,14 +891,23 @@ export default function App() {
                     forceFull: true,
                   });
                   setCloudMeta(res.meta);
-                  showToast('Ledger backup imported & saved to Cloud');
-                } else {
+                  showToast(
+                    localSaved
+                      ? 'Ledger backup imported & saved to Cloud'
+                      : 'Ledger backup imported & saved to Cloud (local server backup unavailable)'
+                  );
+                } else if (localSaved) {
                   showToast('Ledger backup imported and saved');
+                } else {
+                  throw localError || new Error('Failed to save imported ledger to server');
                 }
-              })
-              .catch((err) => {
-                showToast(formatCloudErrorMessage(err));
-              });
+              } catch (err) {
+                const msg = formatCloudErrorMessage(err);
+                if (msg !== 'Authentication required') {
+                  showToast(msg);
+                }
+              }
+            })();
           },
         });
       } catch (err) {
@@ -1136,7 +1219,7 @@ export default function App() {
               {state.config.companyName}
             </p>
             <p className="text-[11px] text-slate-400">
-              {state.config.branchName} · {state.config.managerName}
+              {state.config.branchName}
             </p>
           </div>
           <button

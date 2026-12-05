@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type { LedgerState } from './src/types/ledger.ts';
@@ -10,10 +11,14 @@ import { migrateKarachiBillsInState } from './src/utils/cashLedgerSync.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DATA_DIR = path.resolve(__dirname, 'data');
-const DATA_FILE = path.join(DATA_DIR, 'gulf-ledger.json');
-const AUTH_FILE = path.join(DATA_DIR, 'gulf-auth.json');
-const PROOFS_DIR = path.join(DATA_DIR, 'proofs');
+const PRIMARY_DATA_DIR = path.resolve(__dirname, 'data');
+const FALLBACK_DATA_DIR = path.join(os.tmpdir(), 'gulf-ledger-data');
+const LEDGER_FILENAME = 'gulf-ledger.json';
+const AUTH_FILENAME = 'gulf-auth.json';
+let activeDataDir = PRIMARY_DATA_DIR;
+let dataDirResolved = false;
+let memoryLedgerCache: Record<string, unknown> | null = null;
+let ledgerClearedInMemory = false;
 const MAX_PROOF_BYTES = 5 * 1024 * 1024; // 5 MB
 const MAX_PROOF_BASE64_CHARS = Math.ceil((MAX_PROOF_BYTES * 4) / 3) + 128;
 const PROOF_ID_PATTERN = /^proof_[a-f0-9]{32}\.(jpg|png|webp|gif)$/;
@@ -40,32 +45,118 @@ interface LoginAttemptBucket {
 
 const loginAttempts = new Map<string, LoginAttemptBucket>();
 
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+function canWriteDirectory(dir: string): boolean {
+  try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const probe = path.join(
+      dir,
+      `.write-probe.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`
+    );
+    fs.writeFileSync(probe, 'ok', 'utf-8');
+    fs.unlinkSync(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getWritableDataDir(): string {
+  if (!dataDirResolved) {
+    if (canWriteDirectory(PRIMARY_DATA_DIR)) {
+      activeDataDir = PRIMARY_DATA_DIR;
+    } else {
+      activeDataDir = FALLBACK_DATA_DIR;
+      if (!fs.existsSync(FALLBACK_DATA_DIR)) {
+        try {
+          fs.mkdirSync(FALLBACK_DATA_DIR, { recursive: true });
+        } catch {
+          // Handled per-write via in-memory fallback
+        }
+      }
+      console.warn(
+        `Primary data directory (${PRIMARY_DATA_DIR}) is not writable; using fallback directory (${FALLBACK_DATA_DIR}).`
+      );
+    }
+    dataDirResolved = true;
+  }
+  return activeDataDir;
+}
+
+function writeFileAtomic(targetFile: string, content: string | Buffer): void {
+  const dir = path.dirname(targetFile);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const tempFile = `${targetFile}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  try {
+    if (typeof content === 'string') {
+      fs.writeFileSync(tempFile, content, 'utf-8');
+    } else {
+      fs.writeFileSync(tempFile, content);
+    }
+    try {
+      fs.renameSync(tempFile, targetFile);
+    } catch (renameErr) {
+      // Some container overlays disallow renaming across layers; fall back to direct write
+      if (typeof content === 'string') {
+        fs.writeFileSync(targetFile, content, 'utf-8');
+      } else {
+        fs.writeFileSync(targetFile, content);
+      }
+      try {
+        if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+      } catch {
+        // Ignore temp cleanup errors
+      }
+      void renameErr;
+    }
+  } catch (err) {
+    try {
+      if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+    } catch {
+      // Ignore temp cleanup errors
+    }
+    throw err;
   }
 }
 
 function readAuthFile(): StoredAuth | null {
-  try {
-    if (!fs.existsSync(AUTH_FILE)) return null;
-    const raw = fs.readFileSync(AUTH_FILE, 'utf-8');
-    if (!raw.trim()) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredAuth>;
-    if (typeof parsed.passwordHash === 'string' && parsed.passwordHash.includes(':')) {
-      return parsed as StoredAuth;
+  const candidates =
+    activeDataDir === FALLBACK_DATA_DIR
+      ? [path.join(FALLBACK_DATA_DIR, AUTH_FILENAME), path.join(PRIMARY_DATA_DIR, AUTH_FILENAME)]
+      : [path.join(PRIMARY_DATA_DIR, AUTH_FILENAME), path.join(FALLBACK_DATA_DIR, AUTH_FILENAME)];
+
+  for (const filePath of candidates) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = fs.readFileSync(filePath, 'utf-8');
+      if (!raw.trim()) continue;
+      const parsed = JSON.parse(raw) as Partial<StoredAuth>;
+      if (typeof parsed.passwordHash === 'string' && parsed.passwordHash.includes(':')) {
+        return parsed as StoredAuth;
+      }
+    } catch {
+      continue;
     }
-    return null;
-  } catch {
-    return null;
   }
+  return null;
 }
 
 function writeAuthFile(record: StoredAuth): void {
-  ensureDataDir();
-  const tempFile = `${AUTH_FILE}.tmp`;
-  fs.writeFileSync(tempFile, JSON.stringify(record, null, 2), 'utf-8');
-  fs.renameSync(tempFile, AUTH_FILE);
+  const serialized = JSON.stringify(record, null, 2);
+  const dir = getWritableDataDir();
+  try {
+    writeFileAtomic(path.join(dir, AUTH_FILENAME), serialized);
+  } catch (err) {
+    if (dir !== FALLBACK_DATA_DIR) {
+      activeDataDir = FALLBACK_DATA_DIR;
+      writeFileAtomic(path.join(FALLBACK_DATA_DIR, AUTH_FILENAME), serialized);
+      return;
+    }
+    throw err;
+  }
 }
 
 function hashPassword(password: string): string {
@@ -159,28 +250,74 @@ function isRateLimited(ip: string): boolean {
 }
 
 function readLedgerFile(): Record<string, unknown> | null {
-  try {
-    if (!fs.existsSync(DATA_FILE)) return null;
-    const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-    if (!raw.trim()) return null;
-    return JSON.parse(raw) as Record<string, unknown>;
-  } catch (err) {
-    console.error('Failed to read ledger file:', err);
+  if (ledgerClearedInMemory) {
     return null;
+  }
+  const dir = getWritableDataDir();
+  const candidates =
+    dir === FALLBACK_DATA_DIR
+      ? [path.join(FALLBACK_DATA_DIR, LEDGER_FILENAME), path.join(PRIMARY_DATA_DIR, LEDGER_FILENAME)]
+      : [path.join(PRIMARY_DATA_DIR, LEDGER_FILENAME), path.join(FALLBACK_DATA_DIR, LEDGER_FILENAME)];
+
+  for (const filePath of candidates) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = fs.readFileSync(filePath, 'utf-8');
+      if (!raw.trim()) continue;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      memoryLedgerCache = parsed;
+      return parsed;
+    } catch (err) {
+      console.error(`Failed to read ledger file (${filePath}):`, err);
+    }
+  }
+  return memoryLedgerCache;
+}
+
+function writeLedgerFile(payload: Record<string, unknown>): 'disk' | 'tmp' | 'memory' {
+  ledgerClearedInMemory = false;
+  memoryLedgerCache = payload;
+  const serialized = JSON.stringify(payload, null, 2);
+  const dir = getWritableDataDir();
+  try {
+    writeFileAtomic(path.join(dir, LEDGER_FILENAME), serialized);
+    return dir === PRIMARY_DATA_DIR ? 'disk' : 'tmp';
+  } catch (primaryErr) {
+    console.error(`Failed to save ledger in ${dir}:`, primaryErr);
+    if (dir !== FALLBACK_DATA_DIR) {
+      try {
+        activeDataDir = FALLBACK_DATA_DIR;
+        writeFileAtomic(path.join(FALLBACK_DATA_DIR, LEDGER_FILENAME), serialized);
+        return 'tmp';
+      } catch (fallbackErr) {
+        console.error(`Failed to save ledger in fallback ${FALLBACK_DATA_DIR}:`, fallbackErr);
+      }
+    }
+    return 'memory';
   }
 }
 
-function writeLedgerFile(payload: Record<string, unknown>): void {
-  ensureDataDir();
-  const tempFile = `${DATA_FILE}.tmp`;
-  fs.writeFileSync(tempFile, JSON.stringify(payload, null, 2), 'utf-8');
-  fs.renameSync(tempFile, DATA_FILE);
+function getActiveProofsDir(): string {
+  return path.join(getWritableDataDir(), 'proofs');
 }
 
-function ensureProofsDir(): void {
-  ensureDataDir();
-  if (!fs.existsSync(PROOFS_DIR)) {
-    fs.mkdirSync(PROOFS_DIR, { recursive: true });
+function ensureProofsDir(): string {
+  const dir = getActiveProofsDir();
+  try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    return dir;
+  } catch (err) {
+    if (activeDataDir !== FALLBACK_DATA_DIR) {
+      activeDataDir = FALLBACK_DATA_DIR;
+      const fallbackProofs = path.join(FALLBACK_DATA_DIR, 'proofs');
+      if (!fs.existsSync(fallbackProofs)) {
+        fs.mkdirSync(fallbackProofs, { recursive: true });
+      }
+      return fallbackProofs;
+    }
+    throw err;
   }
 }
 
@@ -233,15 +370,40 @@ function detectImageFormatFromBuffer(buf: Buffer): {
   return null;
 }
 
-function resolveConfinedProofPath(rawId: string): { id: string; fullPath: string; mimeType: string } | null {
+function resolveConfinedProofPathInDir(
+  baseDir: string,
+  rawId: string
+): { id: string; fullPath: string; mimeType: string } | null {
   const id = (rawId || '').trim();
   if (!PROOF_ID_PATTERN.test(id)) return null;
   const ext = id.split('.').pop() || '';
   const mimeType = PROOF_MIME_BY_EXT[ext];
   if (!mimeType) return null;
-  const fullPath = path.resolve(PROOFS_DIR, id);
-  if (!fullPath.startsWith(`${PROOFS_DIR}${path.sep}`)) return null;
+  const resolvedBase = path.resolve(baseDir);
+  const fullPath = path.resolve(resolvedBase, id);
+  if (!fullPath.startsWith(`${resolvedBase}${path.sep}`)) return null;
   return { id, fullPath, mimeType };
+}
+
+function resolveConfinedProofPath(
+  rawId: string,
+  forRead = false
+): { id: string; fullPath: string; mimeType: string } | null {
+  const activeDir = getActiveProofsDir();
+  const activeResolved = resolveConfinedProofPathInDir(activeDir, rawId);
+  if (!activeResolved) return null;
+  if (!forRead || fs.existsSync(activeResolved.fullPath)) {
+    return activeResolved;
+  }
+  const alternateBase =
+    activeDataDir === FALLBACK_DATA_DIR
+      ? path.join(PRIMARY_DATA_DIR, 'proofs')
+      : path.join(FALLBACK_DATA_DIR, 'proofs');
+  const altResolved = resolveConfinedProofPathInDir(alternateBase, rawId);
+  if (altResolved && fs.existsSync(altResolved.fullPath)) {
+    return altResolved;
+  }
+  return activeResolved;
 }
 
 function sanitizeProofDisplayName(rawName: unknown, ext: string): string {
@@ -253,7 +415,20 @@ function sanitizeProofDisplayName(rawName: unknown, ext: string): string {
 
 async function startServer(): Promise<void> {
   const app = express();
-  app.use(express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '25mb' }));
+
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    const httpErr = err as { status?: number; type?: string; message?: string } | undefined;
+    if (httpErr?.type === 'entity.too.large' || httpErr?.status === 413) {
+      res.status(413).json({ error: 'Ledger payload exceeds maximum server size (25 MB).' });
+      return;
+    }
+    if (httpErr?.status === 400 && httpErr?.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'Invalid JSON payload sent to server.' });
+      return;
+    }
+    next(err);
+  });
 
   app.use('/api', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -379,25 +554,29 @@ async function startServer(): Promise<void> {
       Array.isArray(raw.payments) &&
       Array.isArray(raw.varieties)
     ) {
-      const migrated = migrateKarachiBillsInState(raw as unknown as LedgerState);
-      if (migrated.changed) {
-        const persisted = {
-          ...migrated.state,
-          updatedAt: new Date().toISOString(),
-        };
-        try {
-          writeLedgerFile(persisted as unknown as Record<string, unknown>);
-        } catch (err) {
-          console.error('Failed to persist Karachi bill migration:', err);
+      try {
+        const migrated = migrateKarachiBillsInState(raw as unknown as LedgerState);
+        if (migrated.changed) {
+          const persisted = {
+            ...migrated.state,
+            updatedAt: new Date().toISOString(),
+          };
+          try {
+            writeLedgerFile(persisted as unknown as Record<string, unknown>);
+          } catch (err) {
+            console.error('Failed to persist Karachi bill migration:', err);
+          }
+          res.json({ data: persisted });
+          return;
         }
-        res.json({ data: persisted });
-        return;
+      } catch (err) {
+        console.error('Skipping Karachi bill migration on load due to error:', err);
       }
     }
     res.json({ data: raw });
   });
 
-  app.put('/api/ledger', requireAuth, (req, res) => {
+  const handleSaveLedger = (req: Request, res: Response): void => {
     const body = req.body as Record<string, unknown> | undefined;
     if (
       !body ||
@@ -409,32 +588,47 @@ async function startServer(): Promise<void> {
       return;
     }
     try {
-      const baseState =
-        Array.isArray(body.payments) && Array.isArray(body.varieties)
-          ? migrateKarachiBillsInState(body as unknown as LedgerState).state
-          : body;
+      let baseState: unknown = body;
+      if (Array.isArray(body.payments) && Array.isArray(body.varieties)) {
+        try {
+          baseState = migrateKarachiBillsInState(body as unknown as LedgerState).state;
+        } catch (migrationErr) {
+          console.error('Skipping Karachi bill migration during save:', migrationErr);
+          baseState = body;
+        }
+      }
       const updated = {
-        ...baseState,
+        ...(baseState as Record<string, unknown>),
         updatedAt: new Date().toISOString(),
       };
-      writeLedgerFile(updated as unknown as Record<string, unknown>);
-      res.json({ ok: true, updatedAt: updated.updatedAt });
+      const storage = writeLedgerFile(updated);
+      res.json({ ok: true, updatedAt: updated.updatedAt, storage });
     } catch (err) {
       console.error('Failed to save ledger:', err);
-      res.status(500).json({ error: 'Unable to save ledger data to disk' });
+      res.status(500).json({ error: 'Unable to save ledger data to server' });
     }
-  });
+  };
+
+  app.put('/api/ledger', requireAuth, handleSaveLedger);
+  app.post('/api/ledger', requireAuth, handleSaveLedger);
 
   app.delete('/api/ledger', requireAuth, (_req, res) => {
-    try {
-      if (fs.existsSync(DATA_FILE)) {
-        fs.unlinkSync(DATA_FILE);
+    memoryLedgerCache = null;
+    ledgerClearedInMemory = true;
+    const files = [
+      path.join(PRIMARY_DATA_DIR, LEDGER_FILENAME),
+      path.join(FALLBACK_DATA_DIR, LEDGER_FILENAME),
+    ];
+    for (const filePath of files) {
+      try {
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
+      } catch (err) {
+        console.warn(`Could not remove ledger file (${filePath}):`, err);
       }
-      res.json({ ok: true });
-    } catch (err) {
-      console.error('Failed to reset ledger file:', err);
-      res.status(500).json({ error: 'Unable to clear stored ledger file' });
     }
+    res.json({ ok: true });
   });
 
   /* ==================== PAYMENT & DEPOSIT PROOF IMAGES ==================== */
@@ -482,17 +676,15 @@ async function startServer(): Promise<void> {
     }
 
     const id = `proof_${crypto.randomBytes(16).toString('hex')}.${detected.ext}`;
-    const resolved = resolveConfinedProofPath(id);
-    if (!resolved) {
-      res.status(500).json({ error: 'Unable to allocate proof storage path.' });
-      return;
-    }
 
     try {
-      ensureProofsDir();
-      const tempPath = `${resolved.fullPath}.tmp`;
-      fs.writeFileSync(tempPath, buffer);
-      fs.renameSync(tempPath, resolved.fullPath);
+      const proofsDir = ensureProofsDir();
+      const resolved = resolveConfinedProofPathInDir(proofsDir, id);
+      if (!resolved) {
+        res.status(500).json({ error: 'Unable to allocate proof storage path.' });
+        return;
+      }
+      writeFileAtomic(resolved.fullPath, buffer);
 
       res.status(201).json({
         proof: {
@@ -510,7 +702,7 @@ async function startServer(): Promise<void> {
   });
 
   app.get('/api/proofs/:proofId', requireAuth, (req, res) => {
-    const resolved = resolveConfinedProofPath(String(req.params.proofId || ''));
+    const resolved = resolveConfinedProofPath(String(req.params.proofId || ''), true);
     if (!resolved) {
       res.status(400).json({ error: 'Invalid proof attachment ID.' });
       return;
@@ -534,7 +726,7 @@ async function startServer(): Promise<void> {
   });
 
   app.delete('/api/proofs/:proofId', requireAuth, (req, res) => {
-    const resolved = resolveConfinedProofPath(String(req.params.proofId || ''));
+    const resolved = resolveConfinedProofPath(String(req.params.proofId || ''), true);
     if (!resolved) {
       res.status(400).json({ error: 'Invalid proof attachment ID.' });
       return;

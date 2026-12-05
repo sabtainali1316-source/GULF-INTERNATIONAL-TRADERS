@@ -49,14 +49,14 @@ export const LoginGate: React.FC<LoginGateProps> = ({ authStatus, onAuthenticate
     <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4 text-slate-100">
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
         <div className="flex items-center gap-3 border-b border-slate-800 pb-5">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
             {isSetup ? <KeyRound className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
           </div>
           <div>
             <p className="font-display text-base font-bold tracking-tight text-white">
               Gulf International Traders
             </p>
-            <p className="text-xs text-slate-400">Lahore Branch · Waheed</p>
+            <p className="text-xs text-slate-400">Lahore Branch</p>
           </div>
         </div>
 
