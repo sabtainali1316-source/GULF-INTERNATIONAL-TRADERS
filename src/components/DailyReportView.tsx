@@ -10,6 +10,7 @@ import {
   formatPKR,
   generateDailyReportCsv,
   getAllActiveDates,
+  getKarachiTodayIso,
   getSaleGrossTotal,
   parseAndApplyDailyReportCsv,
 } from '../utils/ledgerEngine';
@@ -30,7 +31,7 @@ export const DailyReportView: React.FC<DailyReportViewProps> = ({
 }) => {
   const dates = getAllActiveDates(state);
   const [reportDate, setReportDate] = useState<string>(
-    dates.length > 0 ? dates[dates.length - 1] : '2026-12-03'
+    dates.length > 0 ? dates[dates.length - 1] : getKarachiTodayIso()
   );
   const [importPreview, setImportPreview] = useState<{
     fileName: string;

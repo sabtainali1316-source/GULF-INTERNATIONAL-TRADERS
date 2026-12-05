@@ -20,6 +20,7 @@ import {
   formatPKR,
   getAllActiveDates,
   getKarachiShipmentTotalUnits,
+  getKarachiTodayIso,
   getSaleGrossTotal,
   getServiceVarietyIds,
 } from '../utils/ledgerEngine';
@@ -50,7 +51,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 }) => {
   const dates = useMemo(() => getAllActiveDates(state), [state]);
   const [selectedDate, setSelectedDate] = useState<string>(() =>
-    dates.length > 0 ? dates[dates.length - 1] : '2026-12-03'
+    dates.length > 0 ? dates[dates.length - 1] : getKarachiTodayIso()
   );
 
   useEffect(() => {
@@ -281,7 +282,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </label>
             <input
               type="date"
-              value={selectedDate === 'ALL' ? (dates[dates.length - 1] || '2026-12-03') : selectedDate}
+              value={selectedDate === 'ALL' ? (dates[dates.length - 1] || getKarachiTodayIso()) : selectedDate}
               onChange={(e) => {
                 if (e.target.value) setSelectedDate(e.target.value);
               }}

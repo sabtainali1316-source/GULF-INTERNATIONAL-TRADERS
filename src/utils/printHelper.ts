@@ -2408,13 +2408,14 @@ export function buildCombinedReportPacketHtml(
     (sum, row) => sum + row.closingBalance,
     0
   );
-  const generatedLabel = new Date().toLocaleString('en-US', {
+  const generatedLabel = `${new Date().toLocaleString('en-US', {
+    timeZone: 'Asia/Karachi',
     month: 'short',
     day: 'numeric',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-  });
+  })} PKT`;
 
   const includeCover = options.includeCover ?? true;
   const coverHtml = includeCover

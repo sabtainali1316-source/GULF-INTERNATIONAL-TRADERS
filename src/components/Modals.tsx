@@ -150,10 +150,10 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6"
+        className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
       >
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div>
@@ -271,7 +271,7 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
                   key={index}
                   className="grid grid-cols-12 items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2.5"
                 >
-                  <div className="col-span-5">
+                  <div className="col-span-12 sm:col-span-5">
                     <select
                       value={line.varietyId}
                       onChange={(e) => {
@@ -310,7 +310,8 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
                       Chiller avail: {formatNumber(avail)} stems
                     </p>
                   </div>
-                  <div className="col-span-2">
+                  <div className="col-span-4 sm:col-span-2">
+                    <span className="mb-0.5 block text-[10px] font-medium text-slate-400 sm:hidden">Qty</span>
                     <input
                       type="number"
                       min={1}
@@ -327,7 +328,8 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
                       className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-right font-mono text-xs text-slate-100 tabular-nums focus:border-emerald-500 focus:outline-none"
                     />
                   </div>
-                  <div className="col-span-2">
+                  <div className="col-span-4 sm:col-span-2">
+                    <span className="mb-0.5 block text-[10px] font-medium text-slate-400 sm:hidden">Rate</span>
                     <input
                       type="number"
                       min={0}
@@ -344,10 +346,10 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
                       className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-right font-mono text-xs text-slate-100 tabular-nums focus:border-emerald-500 focus:outline-none"
                     />
                   </div>
-                  <div className="col-span-2 text-right font-mono text-xs font-semibold text-white tabular-nums">
+                  <div className="col-span-3 pt-3.5 text-right font-mono text-xs font-semibold text-white tabular-nums sm:col-span-2 sm:pt-0">
                     {formatPKR(line.units * line.rate)}
                   </div>
-                  <div className="col-span-1 text-right">
+                  <div className="col-span-1 pt-3.5 text-right sm:pt-0">
                     {lines.length > 1 && (
                       <button
                         type="button"
@@ -514,10 +516,10 @@ export const ReceivePaymentModal: React.FC<ReceivePaymentModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
       >
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div>
@@ -720,10 +722,10 @@ export const NewDepositModal: React.FC<NewDepositModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
       >
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div>
@@ -902,10 +904,10 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
       >
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div>
@@ -1060,10 +1062,10 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6"
+        className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
       >
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div>
@@ -1157,7 +1159,7 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
                 key={idx}
                 className="grid grid-cols-12 items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2"
               >
-                <div className="col-span-5">
+                <div className="col-span-12 sm:col-span-5">
                   <select
                     value={line.varietyId}
                     onChange={(e) =>
@@ -1176,7 +1178,8 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
                       ))}
                   </select>
                 </div>
-                <div className="col-span-3">
+                <div className="col-span-5 sm:col-span-3">
+                  <span className="mb-0.5 block text-[10px] font-medium text-slate-400 sm:hidden">Stems</span>
                   <input
                     type="number"
                     min={1}
@@ -1192,7 +1195,8 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
                     className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-right font-mono text-xs text-slate-100 tabular-nums focus:outline-none"
                   />
                 </div>
-                <div className="col-span-3">
+                <div className="col-span-5 sm:col-span-3">
+                  <span className="mb-0.5 block text-[10px] font-medium text-slate-400 sm:hidden">Cost/stem</span>
                   <input
                     type="number"
                     min={0}
@@ -1208,7 +1212,7 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
                     className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-right font-mono text-xs text-slate-100 tabular-nums focus:outline-none"
                   />
                 </div>
-                <div className="col-span-1 text-right">
+                <div className="col-span-2 pt-3.5 text-right sm:col-span-1 sm:pt-0">
                   {lines.length > 1 && (
                     <button
                       type="button"
@@ -1277,10 +1281,10 @@ export const NewWastageModal: React.FC<NewWastageModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
       >
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div>
@@ -1392,10 +1396,10 @@ export const AddPartyModal: React.FC<AddPartyModalProps> = ({ nextSrNo, onClose,
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
       >
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div>
@@ -1512,10 +1516,10 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
       >
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div>
@@ -1749,10 +1753,10 @@ export const NewKarachiShipmentModal: React.FC<NewKarachiShipmentModalProps> = (
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6"
+        className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
       >
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div>
@@ -1888,7 +1892,7 @@ export const NewKarachiShipmentModal: React.FC<NewKarachiShipmentModalProps> = (
                       : 'border-slate-800 bg-slate-950/60'
                   }`}
                 >
-                  <div className="col-span-5">
+                  <div className="col-span-12 sm:col-span-5">
                     <select
                       value={line.varietyId}
                       onChange={(e) => {
@@ -1922,7 +1926,8 @@ export const NewKarachiShipmentModal: React.FC<NewKarachiShipmentModalProps> = (
                       {formatNumber(remaining)} stems
                     </p>
                   </div>
-                  <div className="col-span-2">
+                  <div className="col-span-4 sm:col-span-2">
+                    <span className="mb-0.5 block text-[10px] font-medium text-slate-400 sm:hidden">Stems</span>
                     <input
                       type="number"
                       min={1}
@@ -1940,7 +1945,8 @@ export const NewKarachiShipmentModal: React.FC<NewKarachiShipmentModalProps> = (
                       className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-right font-mono text-xs text-slate-100 tabular-nums focus:border-emerald-500 focus:outline-none"
                     />
                   </div>
-                  <div className="col-span-2">
+                  <div className="col-span-4 sm:col-span-2">
+                    <span className="mb-0.5 block text-[10px] font-medium text-slate-400 sm:hidden">Rate</span>
                     <input
                       type="number"
                       min={0}
@@ -1957,10 +1963,10 @@ export const NewKarachiShipmentModal: React.FC<NewKarachiShipmentModalProps> = (
                       className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-right font-mono text-xs text-slate-100 tabular-nums focus:border-emerald-500 focus:outline-none"
                     />
                   </div>
-                  <div className="col-span-2 text-right font-mono text-xs font-semibold text-white tabular-nums">
+                  <div className="col-span-3 pt-3.5 text-right font-mono text-xs font-semibold text-white tabular-nums sm:col-span-2 sm:pt-0">
                     {formatPKR((line.units || 0) * (line.rate || 0))}
                   </div>
-                  <div className="col-span-1 text-right">
+                  <div className="col-span-1 pt-3.5 text-right sm:pt-0">
                     {lines.length > 1 && (
                       <button
                         type="button"

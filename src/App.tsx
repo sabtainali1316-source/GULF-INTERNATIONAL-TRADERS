@@ -28,6 +28,7 @@ import { CashLedgerView } from './components/CashLedgerView';
 import { CloudConflictInfo, CloudSaveModal } from './components/CloudSaveModal';
 import { DailyReportView } from './components/DailyReportView';
 import { ExpensesView } from './components/ExpensesView';
+import { FloatingQuickActions } from './components/FloatingQuickActions';
 import { KarachiShipmentsView } from './components/KarachiShipmentsView';
 import { LoginGate } from './components/LoginGate';
 import {
@@ -96,7 +97,7 @@ import {
   formatDisplayDate,
   formatNumber,
   formatPKR,
-  getAllActiveDates,
+  getKarachiTodayIso,
 } from './utils/ledgerEngine';
 import { buildKarachiShipmentFromSale, isKarachiBillSale } from './utils/cashLedgerSync';
 import { PrintDocument, triggerIframePrint } from './utils/printHelper';
@@ -130,7 +131,9 @@ export default function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [state, setState] = useState<LedgerState | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
-  const [workingDate, setWorkingDate] = useState<string>('2026-12-04');
+  const [karachiToday, setKarachiToday] = useState<string>(() => getKarachiTodayIso());
+  const [workingDate, setWorkingDate] = useState<string>(() => getKarachiTodayIso());
+  const userPinnedDateRef = useRef(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -139,6 +142,38 @@ export default function App() {
   const printHandlerRef = useRef<(() => void) | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const savedTimerRef = useRef<number | null>(null);
+
+  // Keep workingDate synced with Asia/Karachi (PKT, UTC+5) midnight rollover unless user manually picked another date
+  const syncKarachiClock = useCallback((forceSnap = false) => {
+    const todayKhi = getKarachiTodayIso();
+    setKarachiToday((prev) => (prev === todayKhi ? prev : todayKhi));
+    if (forceSnap) {
+      userPinnedDateRef.current = false;
+      setWorkingDate(todayKhi);
+    } else if (!userPinnedDateRef.current) {
+      setWorkingDate((prev) => (prev === todayKhi ? prev : todayKhi));
+    }
+    return todayKhi;
+  }, []);
+
+  useEffect(() => {
+    const onTick = () => {
+      syncKarachiClock(false);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncKarachiClock(false);
+      }
+    };
+    const intervalId = window.setInterval(onTick, 30_000);
+    window.addEventListener('focus', onTick);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onTick);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [syncKarachiClock]);
 
   // Firebase Cloud persistence states
   const [cloudUser, setCloudUser] = useState<User | null>(null);
@@ -352,8 +387,7 @@ export default function App() {
           }
           setState(loaded.state);
           setCloudMeta(loaded.meta);
-          const dates = getAllActiveDates(loaded.state);
-          if (dates.length > 0) setWorkingDate(dates[dates.length - 1]);
+          syncKarachiClock(false);
           showToast('Restored your saved ledger from Cloud');
         } else {
           setCloudConflict({ cloudMeta: loaded.meta, localState: localSnapshot });
@@ -365,7 +399,7 @@ export default function App() {
         setCloudBusy(false);
       }
     },
-    [showToast]
+    [showToast, syncKarachiClock]
   );
 
   useEffect(() => {
@@ -382,10 +416,7 @@ export default function App() {
       .then((loaded) => {
         if (!active) return;
         setState(loaded);
-        const dates = getAllActiveDates(loaded);
-        if (dates.length > 0) {
-          setWorkingDate(dates[dates.length - 1]);
-        }
+        syncKarachiClock(false);
       })
       .catch(() => {
         // Handled by unauthorized handler
@@ -393,7 +424,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [authStatus?.authenticated]);
+  }, [authStatus?.authenticated, syncKarachiClock]);
 
   const commitState = (updater: (prev: LedgerState) => LedgerState, message?: string) => {
     setState((prev) => {
@@ -787,8 +818,7 @@ export default function App() {
       setCloudAutoSync(loaded.meta.autoSync);
       setCloudConflict(null);
       setShowCloudModal(false);
-      const dates = getAllActiveDates(loaded.state);
-      if (dates.length > 0) setWorkingDate(dates[dates.length - 1]);
+      syncKarachiClock(false);
       showToast('Restored ledger data from Cloud');
     } catch (err) {
       const msg = formatCloudErrorMessage(err);
@@ -798,7 +828,7 @@ export default function App() {
     } finally {
       setCloudBusy(false);
     }
-  }, [showToast]);
+  }, [showToast, syncKarachiClock]);
 
   const handleToggleCloudAutoSync = useCallback(
     async (next: boolean) => {
@@ -1114,8 +1144,7 @@ export default function App() {
             };
             setState(stamped);
             scheduleCloudAutoSave(stamped);
-            const dates = getAllActiveDates(stamped);
-            if (dates.length > 0) setWorkingDate(dates[dates.length - 1]);
+            syncKarachiClock(false);
             proofs.forEach(cleanupProofFile);
             showToast('Restored December 2026 baseline ledger');
           })
@@ -1198,39 +1227,40 @@ export default function App() {
       .reduce((m, p) => Math.max(m, p.srNo), 100) + 1;
 
   return (
-    <div className="flex min-h-screen bg-slate-950 text-slate-100">
+    <div className="flex min-h-dvh bg-slate-950 text-slate-100">
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-30 bg-slate-950/75 lg:hidden"
+          className="fixed inset-0 z-30 bg-slate-950/75 backdrop-blur-[1px] lg:hidden"
         />
       )}
 
       {/* Left Sidebar Rail */}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-800 bg-slate-900 text-slate-100 transition-transform lg:static lg:translate-x-0 ${
+        className={`no-print fixed inset-y-0 left-0 z-40 flex h-dvh w-[min(17.5rem,84vw)] flex-col overflow-hidden border-r border-slate-800 bg-slate-900 text-slate-100 transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5">
-          <div>
-            <p className="font-display text-sm font-bold tracking-tight text-white">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-800 px-4 sm:h-16 sm:px-5">
+          <div className="min-w-0">
+            <p className="truncate font-display text-sm font-bold tracking-tight text-white">
               {state.config.companyName}
             </p>
-            <p className="text-[11px] text-slate-400">
+            <p className="truncate text-[11px] text-slate-400">
               {state.config.branchName}
             </p>
           </div>
           <button
             onClick={() => setMobileMenuOpen(false)}
-            className="rounded p-1 text-slate-400 hover:bg-slate-800 lg:hidden"
+            aria-label="Close navigation menu"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3 py-4">
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-3 py-3 sm:py-4">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -1248,13 +1278,13 @@ export default function App() {
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="space-y-2 border-t border-slate-800 p-4">
+        <div className="shrink-0 space-y-2 border-t border-slate-800 p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:p-4">
           <button
             type="button"
             onClick={() => void handleSaveAllData()}
@@ -1361,45 +1391,91 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar */}
-        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 backdrop-blur sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="no-print sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/95 px-3 backdrop-blur sm:h-16 sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             <button
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg border border-slate-700 p-1.5 text-slate-300 hover:bg-slate-800 lg:hidden"
+              aria-label="Open navigation menu"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <h1 className="font-display text-base font-bold text-white sm:text-lg">
-              {activeNavItem.label}
-            </h1>
+            <div className="min-w-0">
+              <h1 className="truncate font-display text-sm font-bold leading-tight text-white sm:text-lg">
+                {activeNavItem.label}
+              </h1>
+              <p className="truncate text-[10px] font-medium text-slate-400 sm:hidden">
+                {formatDisplayDate(workingDate)} · KHI
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <input
-              type="date"
-              value={workingDate}
-              onChange={(e) => setWorkingDate(e.target.value)}
-              title="Default date for new entries"
-              className="hidden rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:border-emerald-500 focus:outline-none sm:block"
-            />
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            <div className="hidden items-center gap-1.5 sm:flex">
+              <input
+                type="date"
+                value={workingDate}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (!next) return;
+                  const todayKhi = getKarachiTodayIso();
+                  setKarachiToday(todayKhi);
+                  userPinnedDateRef.current = next !== todayKhi;
+                  setWorkingDate(next);
+                }}
+                title="Default entry date (synced with Karachi time · PKT)"
+                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:border-emerald-500 focus:outline-none"
+              />
+              {workingDate !== karachiToday && (
+                <button
+                  type="button"
+                  onClick={() => syncKarachiClock(true)}
+                  title={`Sync date to today in Karachi (${formatDisplayDate(karachiToday)})`}
+                  className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20 whitespace-nowrap"
+                >
+                  Today
+                </button>
+              )}
+            </div>
+            <button
+              onClick={() => void handleSaveAllData()}
+              disabled={isSaving}
+              title="Save all data"
+              aria-label="Save all data"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60 sm:hidden"
+            >
+              {isSaving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : justSaved ? (
+                <Check className="h-4 w-4" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+            </button>
             <button
               onClick={() => setShowResetModal(true)}
               title={`Reset ${activeNavItem.label} or reset all pages`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/20 whitespace-nowrap shrink-0"
+              aria-label="Reset ledger options"
+              className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs font-semibold text-rose-200 hover:bg-rose-500/20 whitespace-nowrap shrink-0 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
             >
               <RotateCcw className="h-3.5 w-3.5 text-rose-400" />
-              <span className="hidden sm:inline">Reset All</span>
+              <span className="hidden md:inline">Reset All</span>
             </button>
             <button
               onClick={() => printHandlerRef.current?.()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0"
+              title="Print current report"
+              aria-label="Print report"
+              className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
             >
               <Printer className="h-3.5 w-3.5 text-slate-300" />
-              Print Report
+              <span className="hidden md:inline">Print Report</span>
             </button>
             <button
-              onClick={() => setShowNewSale(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0"
+              onClick={() => {
+                syncKarachiClock(false);
+                setShowNewSale(true);
+              }}
+              className="hidden items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0 sm:inline-flex"
             >
               <Plus className="h-3.5 w-3.5" />
               New Sale Bill
@@ -1408,7 +1484,7 @@ export default function App() {
         </header>
 
         {/* Active View Canvas */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] sm:p-6 sm:pb-24">
           {activeTab === 'overview' && (
             <OverviewView
               state={state}
@@ -2069,9 +2145,61 @@ export default function App() {
         />
       )}
 
+      {/* Floating Quick Entry Button */}
+      <FloatingQuickActions
+        activeDate={workingDate}
+        karachiToday={karachiToday}
+        hidden={Boolean(
+          mobileMenuOpen ||
+            showNewSale ||
+            editingSale ||
+            paymentModalPartyId !== null ||
+            editingPayment ||
+            showNewDeposit ||
+            editingDeposit ||
+            showNewExpense ||
+            editingExpense ||
+            showNewPurchase ||
+            editingPurchase ||
+            showLogWastage ||
+            karachiModalVarietyId !== null ||
+            showAddParty ||
+            showChangePassword ||
+            showResetModal ||
+            showCloudModal ||
+            confirmDialog ||
+            proofViewer ||
+            printDoc
+        )}
+        onSyncKarachiToday={() => {
+          const todayKhi = syncKarachiClock(true);
+          showToast(`Date synced to Karachi today (${formatDisplayDate(todayKhi)})`);
+        }}
+        onNewSale={() => {
+          syncKarachiClock(false);
+          setShowNewSale(true);
+        }}
+        onDebtorPayment={() => {
+          syncKarachiClock(false);
+          setPaymentModalPartyId('');
+        }}
+        onLogDeposit={() => {
+          syncKarachiClock(false);
+          setShowNewDeposit(true);
+        }}
+        onRecordExpense={() => {
+          syncKarachiClock(false);
+          setShowNewExpense(true);
+        }}
+        onLogWastage={() => {
+          syncKarachiClock(false);
+          setShowLogWastage(true);
+        }}
+      />
+
       {/* Non-blocking status toast */}
       {toast && (
-        <div className="no-print fixed bottom-5 right-5 z-50 rounded-lg border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-medium text-white shadow-xl">
+        <div className="no-print fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-50 rounded-xl border border-slate-700 bg-slate-800/95 px-4 py-2.5 text-center text-xs font-medium text-white shadow-2xl backdrop-blur sm:inset-x-auto sm:bottom-24 sm:right-6 sm:max-w-sm sm:rounded-lg sm:text-left">
           {toast}
         </div>
       )}

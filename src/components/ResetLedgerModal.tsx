@@ -175,14 +175,14 @@ export const ResetLedgerModal: React.FC<ResetLedgerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-0 sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900 shadow-2xl"
+        className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-slate-800 bg-slate-900 pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-xl sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-800 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-800 px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex items-start gap-3">
             <div className="mt-0.5 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-rose-400">
               <AlertTriangle className="h-4 w-4" />

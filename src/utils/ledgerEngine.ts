@@ -26,6 +26,50 @@ export function formatNumber(value: number): string {
   return Math.round(value).toLocaleString('en-US');
 }
 
+export const KARACHI_TIME_ZONE = 'Asia/Karachi';
+
+export function getKarachiTodayIso(now: Date = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: KARACHI_TIME_ZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const year = parts.find((p) => p.type === 'year')?.value;
+    const month = parts.find((p) => p.type === 'month')?.value;
+    const day = parts.find((p) => p.type === 'day')?.value;
+    if (year && month && day) {
+      return `${year}-${month}-${day}`;
+    }
+  } catch {
+    // Fallback below uses fixed UTC+5 offset (Pakistan Standard Time, no DST)
+  }
+  const pktMs = now.getTime() + 5 * 60 * 60 * 1000;
+  return new Date(pktMs).toISOString().slice(0, 10);
+}
+
+export function formatKarachiDateTime(input: string | Date = new Date()): string {
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) {
+    return typeof input === 'string' ? input : '';
+  }
+  try {
+    const formatted = date.toLocaleString('en-PK', {
+      timeZone: KARACHI_TIME_ZONE,
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+    return `${formatted} PKT`;
+  } catch {
+    return `${getKarachiTodayIso(date)} PKT`;
+  }
+}
+
 export function formatDisplayDate(isoDate: string): string {
   const [y, m, d] = isoDate.split('-').map(Number);
   if (!y || !m || !d) return isoDate;
@@ -632,7 +676,7 @@ function parseReportDateToIso(dateStr: string): string {
     const d = String(parsed.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
   }
-  return new Date().toISOString().slice(0, 10);
+  return getKarachiTodayIso();
 }
 
 function mapChannelName(raw: string): DepositChannel {

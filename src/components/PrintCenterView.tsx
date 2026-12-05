@@ -23,6 +23,7 @@ import {
   generateMonthlyReportCsv,
   getAllActiveDates,
   getKarachiShipmentTotalUnits,
+  getKarachiTodayIso,
   getSaleGrossTotal,
   getServiceVarietyIds,
 } from '../utils/ledgerEngine';
@@ -98,7 +99,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
   const initialDate = useMemo(() => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(defaultDate)) return defaultDate;
     if (activeDates.length > 0) return activeDates[activeDates.length - 1];
-    return '2026-12-03';
+    return getKarachiTodayIso();
   }, [defaultDate, activeDates]);
 
   const [reportDate, setReportDate] = useState<string>(initialDate);

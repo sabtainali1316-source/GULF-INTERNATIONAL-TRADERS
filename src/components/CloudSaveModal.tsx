@@ -42,13 +42,15 @@ function formatSavedTime(iso?: string): string {
   if (!iso) return 'Not saved to cloud yet';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('en-PK', {
+  return `${d.toLocaleString('en-PK', {
+    timeZone: 'Asia/Karachi',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  });
+    hour12: true,
+  })} PKT`;
 }
 
 export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
@@ -81,9 +83,9 @@ export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
-      <div className="w-full max-w-lg rounded-xl border border-slate-800 bg-slate-900 shadow-2xl">
-        <div className="flex items-start justify-between border-b border-slate-800 px-6 py-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-0 sm:items-center sm:p-4">
+      <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-xl sm:pb-0">
+        <div className="flex items-start justify-between border-b border-slate-800 px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
               <Cloud className="h-4.5 w-4.5" />
@@ -242,7 +244,7 @@ export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
                   )}
                 </div>
                 {cloudMeta ? (
-                  <div className="mt-2.5 grid grid-cols-4 gap-2 text-center">
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
                     {[
                       { label: 'Bills', value: cloudMeta.counts.sales },
                       { label: 'Deposits', value: cloudMeta.counts.deposits },

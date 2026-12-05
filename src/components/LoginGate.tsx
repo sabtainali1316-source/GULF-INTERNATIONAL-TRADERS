@@ -46,8 +46,8 @@ export const LoginGate: React.FC<LoginGateProps> = ({ authStatus, onAuthenticate
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4 text-slate-100">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
+    <div className="flex min-h-dvh items-center justify-center bg-slate-950 px-4 py-6 text-slate-100">
+      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl sm:p-8">
         <div className="flex items-center gap-3 border-b border-slate-800 pb-5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
             {isSetup ? <KeyRound className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
