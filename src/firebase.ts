@@ -88,6 +88,9 @@ export function formatCloudErrorMessage(error: unknown): string {
   if (inner.includes('the client is offline') || inner.includes('network-request-failed')) {
     return 'Could not reach Firebase Cloud. Please check your internet connection.';
   }
+  if (inner.includes('unauthorized-domain')) {
+    return 'This domain is not authorized for Google Sign-In yet. Add it under Firebase Console → Authentication → Settings → Authorized domains.';
+  }
   if (inner.includes('Missing or insufficient permissions') || inner.includes('permission-denied')) {
     return 'Cloud permission denied. Please sign in with a verified Google account and try again.';
   }

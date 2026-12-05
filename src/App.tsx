@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { CashLedgerView } from './components/CashLedgerView';
+import { CloudLoginGate } from './components/CloudLoginGate';
 import { CloudConflictInfo, CloudSaveModal } from './components/CloudSaveModal';
 import { DailyReportView } from './components/DailyReportView';
 import { ExpensesView } from './components/ExpensesView';
@@ -181,6 +182,8 @@ export default function App() {
   const [cloudMeta, setCloudMeta] = useState<CloudLedgerMeta | null>(null);
   const [cloudAutoSync, setCloudAutoSync] = useState(true);
   const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudSyncedUid, setCloudSyncedUid] = useState<string | null>(null);
+  const [cloudGateError, setCloudGateError] = useState<string | null>(null);
   const [showCloudModal, setShowCloudModal] = useState(false);
   const [cloudConflict, setCloudConflict] = useState<CloudConflictInfo | null>(null);
   const cloudUserRef = useRef<User | null>(null);
@@ -245,6 +248,8 @@ export default function App() {
       setShowResetModal(false);
       setShowCloudModal(false);
       setCloudConflict(null);
+      setCloudSyncedUid(null);
+      setCloudGateError(null);
       setProofViewer(null);
       setEditingSale(null);
       setEditingPayment(null);
@@ -293,11 +298,15 @@ export default function App() {
       if (!user) {
         setCloudMeta(null);
         setCloudConflict(null);
+        setCloudSyncedUid(null);
+        setShowCloudModal(false);
         reconciledUidRef.current = null;
         if (cloudDebounceRef.current) {
           window.clearTimeout(cloudDebounceRef.current);
           cloudDebounceRef.current = null;
         }
+      } else {
+        setCloudSyncedUid((prev) => (prev === user.uid ? prev : null));
       }
     });
     return unsubscribe;
@@ -339,10 +348,13 @@ export default function App() {
   const reconcileCloudForUser = useCallback(
     async (user: User, localSnapshot: LedgerState, uploadIfEmpty: boolean) => {
       if (!user.emailVerified) {
-        showToast('Please use a verified Google account for Cloud Save.');
+        const msg = 'Please use a verified Google account for Cloud Save.';
+        setCloudGateError(msg);
+        showToast(msg);
         return;
       }
       setCloudBusy(true);
+      setCloudGateError(null);
       try {
         const meta = await fetchCloudLedgerMeta(user.uid);
         if (!meta) {
@@ -355,6 +367,7 @@ export default function App() {
             setCloudMeta(res.meta);
             showToast('Connected · All ledger data saved to Cloud');
           }
+          setCloudSyncedUid(user.uid);
           return;
         }
 
@@ -367,10 +380,14 @@ export default function App() {
         const localTime = Date.parse(localSnapshot.updatedAt || '') || 0;
 
         const loaded = await loadCloudLedger(user.uid);
-        if (!loaded) return;
+        if (!loaded) {
+          setCloudSyncedUid(user.uid);
+          return;
+        }
 
         if (!statesDifferMaterially(loaded.state, localSnapshot)) {
           setCloudMeta(loaded.meta);
+          setCloudSyncedUid(user.uid);
           if (uploadIfEmpty) {
             showToast('Connected · Ledger is already synced with Cloud');
           }
@@ -388,13 +405,17 @@ export default function App() {
           setState(loaded.state);
           setCloudMeta(loaded.meta);
           syncKarachiClock(false);
+          setCloudSyncedUid(user.uid);
           showToast('Restored your saved ledger from Cloud');
         } else {
           setCloudConflict({ cloudMeta: loaded.meta, localState: localSnapshot });
           setShowCloudModal(true);
+          setCloudSyncedUid(user.uid);
         }
       } catch (err) {
-        showToast(formatCloudErrorMessage(err));
+        const msg = formatCloudErrorMessage(err);
+        setCloudGateError(msg);
+        showToast(msg);
       } finally {
         setCloudBusy(false);
       }
@@ -712,23 +733,35 @@ export default function App() {
 
   const handleCloudSignIn = useCallback(async () => {
     setCloudBusy(true);
+    setCloudGateError(null);
     try {
       const user = await signInWithGoogleCloud();
-      reconciledUidRef.current = user.uid;
       setCloudUser(user);
       const current = stateRef.current;
       if (current) {
+        reconciledUidRef.current = user.uid;
         await reconcileCloudForUser(user, current, true);
       }
     } catch (err) {
-      showToast(formatCloudErrorMessage(err));
+      const msg = formatCloudErrorMessage(err);
+      setCloudGateError(msg);
+      showToast(msg);
     } finally {
       setCloudBusy(false);
     }
   }, [reconcileCloudForUser, showToast]);
 
+  const handleCloudRetryRestore = useCallback(async () => {
+    const user = cloudUserRef.current;
+    const current = stateRef.current;
+    if (!user || !current) return;
+    reconciledUidRef.current = user.uid;
+    await reconcileCloudForUser(user, current, true);
+  }, [reconcileCloudForUser]);
+
   const handleCloudSignOut = useCallback(async () => {
     setCloudBusy(true);
+    setCloudGateError(null);
     try {
       if (cloudDebounceRef.current) {
         window.clearTimeout(cloudDebounceRef.current);
@@ -737,10 +770,14 @@ export default function App() {
       await signOutGoogleCloud();
       setCloudMeta(null);
       setCloudConflict(null);
+      setCloudSyncedUid(null);
+      setShowCloudModal(false);
       reconciledUidRef.current = null;
       showToast('Signed out of Cloud Save');
     } catch (err) {
-      showToast(formatCloudErrorMessage(err));
+      const msg = formatCloudErrorMessage(err);
+      setCloudGateError(msg);
+      showToast(msg);
     } finally {
       setCloudBusy(false);
     }
@@ -1167,6 +1204,8 @@ export default function App() {
     setShowResetModal(false);
     setShowCloudModal(false);
     setCloudConflict(null);
+    setCloudSyncedUid(null);
+    setCloudGateError(null);
     setProofViewer(null);
     setEditingSale(null);
     setEditingPayment(null);
@@ -1187,7 +1226,7 @@ export default function App() {
 
   if (!authStatus) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-100">
+      <div className="flex min-h-dvh items-center justify-center bg-slate-950 text-slate-100">
         <div className="text-center">
           <p className="font-display text-lg font-semibold text-white">
             Gulf International Traders
@@ -1207,16 +1246,33 @@ export default function App() {
     );
   }
 
-  if (!state) {
+  if (!state || !cloudAuthReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-100">
+      <div className="flex min-h-dvh items-center justify-center bg-slate-950 text-slate-100">
         <div className="text-center">
           <p className="font-display text-lg font-semibold text-white">
             Gulf International Traders
           </p>
-          <p className="mt-1 text-xs text-slate-400">Loading Lahore Branch Ledger...</p>
+          <p className="mt-1 text-xs text-slate-400">
+            {!state ? 'Loading Lahore Branch Ledger...' : 'Checking Cloud Save connection...'}
+          </p>
         </div>
       </div>
+    );
+  }
+
+  if (!cloudUser || !cloudUser.emailVerified || cloudSyncedUid !== cloudUser.uid) {
+    return (
+      <CloudLoginGate
+        user={cloudUser}
+        busy={cloudBusy}
+        syncing={Boolean(cloudUser && cloudUser.emailVerified && !cloudGateError)}
+        error={cloudGateError}
+        onSignIn={handleCloudSignIn}
+        onRetryRestore={handleCloudRetryRestore}
+        onSignOutCloud={handleCloudSignOut}
+        onLockBack={handleLockSession}
+      />
     );
   }
 
