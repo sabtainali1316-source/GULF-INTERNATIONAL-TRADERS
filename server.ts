@@ -1,3 +1,6 @@
+import 'dotenv/config';
+import { v2 as cloudinary } from 'cloudinary';
+import type { UploadApiResponse } from 'cloudinary';
 import crypto from 'crypto';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
@@ -20,14 +23,43 @@ let dataDirResolved = false;
 let memoryLedgerCache: Record<string, unknown> | null = null;
 let ledgerClearedInMemory = false;
 const MAX_PROOF_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_PROOF_DOWNLOAD_BYTES = 12 * 1024 * 1024; // 12 MB upstream guard
 const MAX_PROOF_BASE64_CHARS = Math.ceil((MAX_PROOF_BYTES * 4) / 3) + 128;
 const PROOF_ID_PATTERN = /^proof_[a-f0-9]{32}\.(jpg|png|webp|gif)$/;
-const PROOF_MIME_BY_EXT: Record<string, 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'> = {
+const CLOUDINARY_PROOF_PREFIX = 'gulf-ledger/proofs';
+const CLOUDINARY_CLOUD_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,99}$/i;
+const CLOUDINARY_DOWNLOAD_TTL_SECONDS = 60;
+const CLOUDINARY_UPLOAD_TIMEOUT_MS = 30000;
+const CLOUDINARY_DOWNLOAD_TIMEOUT_MS = 20000;
+const MAX_CLOUDINARY_REDIRECTS = 2;
+
+type ProofExt = 'jpg' | 'png' | 'webp' | 'gif';
+type ProofMime = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+
+const PROOF_MIME_BY_EXT: Record<ProofExt, ProofMime> = {
   jpg: 'image/jpeg',
   png: 'image/png',
   webp: 'image/webp',
   gif: 'image/gif',
 };
+
+interface CloudinaryConfig {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+}
+
+interface ParsedProofId {
+  id: string;
+  stem: string;
+  ext: ProofExt;
+  mimeType: ProofMime;
+  publicId: string;
+}
+
+let configuredCloudinaryFingerprint = '';
+let warnedInvalidCloudName = false;
+const inFlightLegacyMigrations = new Set<string>();
 
 const SESSION_SECRET = process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
@@ -297,33 +329,248 @@ function writeLedgerFile(payload: Record<string, unknown>): 'disk' | 'tmp' | 'me
   }
 }
 
-function getActiveProofsDir(): string {
-  return path.join(getWritableDataDir(), 'proofs');
+function getCloudinaryConfig(): CloudinaryConfig | null {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim() || '';
+  const apiKey = process.env.CLOUDINARY_API_KEY?.trim() || '';
+  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim() || '';
+  if (!cloudName || !apiKey || !apiSecret) {
+    return null;
+  }
+  if (!CLOUDINARY_CLOUD_NAME_PATTERN.test(cloudName)) {
+    if (!warnedInvalidCloudName) {
+      warnedInvalidCloudName = true;
+      console.error('CLOUDINARY_CLOUD_NAME has an invalid format.');
+    }
+    return null;
+  }
+  const fingerprint = crypto
+    .createHash('sha256')
+    .update(`${cloudName}\0${apiKey}\0${apiSecret}`)
+    .digest('hex');
+  if (fingerprint !== configuredCloudinaryFingerprint) {
+    cloudinary.config({
+      cloud_name: cloudName,
+      api_key: apiKey,
+      api_secret: apiSecret,
+      secure: true,
+    });
+    configuredCloudinaryFingerprint = fingerprint;
+  }
+  return { cloudName, apiKey, apiSecret };
 }
 
-function ensureProofsDir(): string {
-  const dir = getActiveProofsDir();
+function isProofExt(value: string): value is ProofExt {
+  return value === 'jpg' || value === 'png' || value === 'webp' || value === 'gif';
+}
+
+function normalizeCloudinaryFormat(rawFormat: unknown, fallbackExt: ProofExt): ProofExt {
+  const normalized = typeof rawFormat === 'string' ? rawFormat.trim().toLowerCase() : '';
+  if (normalized === 'jpeg') return 'jpg';
+  if (isProofExt(normalized)) return normalized;
+  return fallbackExt;
+}
+
+function parseProofId(rawId: string): ParsedProofId | null {
+  const id = (rawId || '').trim();
+  if (!PROOF_ID_PATTERN.test(id)) return null;
+  const dotIdx = id.lastIndexOf('.');
+  if (dotIdx <= 0) return null;
+  const stem = id.slice(0, dotIdx);
+  const ext = id.slice(dotIdx + 1);
+  if (!isProofExt(ext)) return null;
+  return {
+    id,
+    stem,
+    ext,
+    mimeType: PROOF_MIME_BY_EXT[ext],
+    publicId: `${CLOUDINARY_PROOF_PREFIX}/${stem}`,
+  };
+}
+
+function isAllowedCloudinaryUrl(rawUrl: string, allowRedirectHost: boolean): boolean {
   try {
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    return dir;
-  } catch (err) {
-    if (activeDataDir !== FALLBACK_DATA_DIR) {
-      activeDataDir = FALLBACK_DATA_DIR;
-      const fallbackProofs = path.join(FALLBACK_DATA_DIR, 'proofs');
-      if (!fs.existsSync(fallbackProofs)) {
-        fs.mkdirSync(fallbackProofs, { recursive: true });
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'api.cloudinary.com') return true;
+    if (!allowRedirectHost) return false;
+    if (host === 'localhost' || /^[0-9.]+$/.test(host) || host.includes(':')) return false;
+    return host.endsWith('.cloudinary.com') || host.endsWith('.amazonaws.com');
+  } catch {
+    return false;
+  }
+}
+
+function getCloudinaryHttpCode(err: unknown): number | undefined {
+  if (!err || typeof err !== 'object') return undefined;
+  const rec = err as { http_code?: unknown; statusCode?: unknown };
+  if (typeof rec.http_code === 'number') return rec.http_code;
+  if (typeof rec.statusCode === 'number') return rec.statusCode;
+  return undefined;
+}
+
+async function uploadBufferToCloudinaryPrivate(
+  buffer: Buffer,
+  stem: string,
+  detectedExt: ProofExt
+): Promise<{ ext: ProofExt; mimeType: ProofMime; bytes: number }> {
+  const cfg = getCloudinaryConfig();
+  if (!cfg) {
+    throw new Error('STORAGE_NOT_CONFIGURED');
+  }
+  const publicId = `${CLOUDINARY_PROOF_PREFIX}/${stem}`;
+  const result = await new Promise<UploadApiResponse>((resolve, reject) => {
+    let settled = false;
+    const finish = (err: unknown, res?: UploadApiResponse) => {
+      if (settled) return;
+      settled = true;
+      if (err || !res) {
+        reject(err || new Error('Cloudinary upload returned empty response.'));
+        return;
       }
-      return fallbackProofs;
+      resolve(res);
+    };
+
+    try {
+      const stream = cloudinary.uploader.upload_stream(
+        {
+          public_id: publicId,
+          resource_type: 'image',
+          type: 'private',
+          overwrite: false,
+          unique_filename: false,
+          use_filename: false,
+          invalidate: false,
+          timeout: CLOUDINARY_UPLOAD_TIMEOUT_MS,
+        },
+        (err, res) => finish(err, res)
+      );
+      stream.on('error', (streamErr) => finish(streamErr));
+      stream.end(buffer);
+    } catch (syncErr) {
+      finish(syncErr);
     }
-    throw err;
+  });
+
+  const ext = normalizeCloudinaryFormat(result.format, detectedExt);
+  const bytes =
+    typeof result.bytes === 'number' && result.bytes > 0 && result.bytes <= 10485760
+      ? result.bytes
+      : buffer.byteLength;
+  return {
+    ext,
+    mimeType: PROOF_MIME_BY_EXT[ext],
+    bytes,
+  };
+}
+
+type CloudinaryFetchOutcome =
+  | { status: 'ok'; data: Buffer; mimeType: ProofMime }
+  | { status: 'not_found' }
+  | { status: 'auth_error'; httpStatus: number }
+  | { status: 'error'; httpStatus?: number };
+
+async function fetchProofFromCloudinaryPrivate(
+  parsed: ParsedProofId
+): Promise<CloudinaryFetchOutcome> {
+  const cfg = getCloudinaryConfig();
+  if (!cfg) {
+    return { status: 'error' };
+  }
+
+  const expiresAt = Math.floor(Date.now() / 1000) + CLOUDINARY_DOWNLOAD_TTL_SECONDS;
+  let currentUrl = cloudinary.utils.private_download_url(parsed.publicId, parsed.ext, {
+    resource_type: 'image',
+    type: 'private',
+    expires_at: expiresAt,
+  });
+
+  if (!isAllowedCloudinaryUrl(currentUrl, false)) {
+    return { status: 'error' };
+  }
+
+  try {
+    for (let hop = 0; hop <= MAX_CLOUDINARY_REDIRECTS; hop += 1) {
+      const response = await fetch(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(CLOUDINARY_DOWNLOAD_TIMEOUT_MS),
+      });
+
+      if (
+        response.status === 301 ||
+        response.status === 302 ||
+        response.status === 303 ||
+        response.status === 307 ||
+        response.status === 308
+      ) {
+        const location = response.headers.get('location');
+        if (!location || hop === MAX_CLOUDINARY_REDIRECTS) {
+          return { status: 'error', httpStatus: response.status };
+        }
+        const nextUrl = new URL(location, currentUrl).toString();
+        if (!isAllowedCloudinaryUrl(nextUrl, true)) {
+          return { status: 'error', httpStatus: response.status };
+        }
+        currentUrl = nextUrl;
+        continue;
+      }
+
+      if (response.status === 404) {
+        return { status: 'not_found' };
+      }
+      if (response.status === 401 || response.status === 403) {
+        return { status: 'auth_error', httpStatus: response.status };
+      }
+      if (!response.ok) {
+        return { status: 'error', httpStatus: response.status };
+      }
+
+      const contentLengthHeader = response.headers.get('content-length');
+      if (contentLengthHeader) {
+        const declared = Number(contentLengthHeader);
+        if (Number.isFinite(declared) && declared > MAX_PROOF_DOWNLOAD_BYTES) {
+          return { status: 'error', httpStatus: 413 };
+        }
+      }
+
+      const arrayBuf = await response.arrayBuffer();
+      const data = Buffer.from(arrayBuf);
+      if (data.byteLength === 0 || data.byteLength > MAX_PROOF_DOWNLOAD_BYTES) {
+        return { status: 'error', httpStatus: 502 };
+      }
+
+      const detected = detectImageFormatFromBuffer(data);
+      if (!detected) {
+        return { status: 'error', httpStatus: 502 };
+      }
+
+      return { status: 'ok', data, mimeType: detected.mimeType };
+    }
+    return { status: 'error' };
+  } catch {
+    return { status: 'error' };
+  }
+}
+
+async function deleteProofFromCloudinaryPrivate(publicId: string): Promise<void> {
+  const cfg = getCloudinaryConfig();
+  if (!cfg) return;
+  const res = (await cloudinary.uploader.destroy(publicId, {
+    resource_type: 'image',
+    type: 'private',
+    invalidate: true,
+  })) as { result?: string } | undefined;
+  const outcome = res?.result;
+  if (outcome && outcome !== 'ok' && outcome !== 'not found') {
+    throw new Error(`Unexpected Cloudinary delete status: ${outcome}`);
   }
 }
 
 function detectImageFormatFromBuffer(buf: Buffer): {
-  ext: 'jpg' | 'png' | 'webp' | 'gif';
-  mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+  ext: ProofExt;
+  mimeType: ProofMime;
 } | null {
   if (buf.byteLength < 12) return null;
   // JPEG: FF D8 FF
@@ -372,38 +619,91 @@ function detectImageFormatFromBuffer(buf: Buffer): {
 
 function resolveConfinedProofPathInDir(
   baseDir: string,
-  rawId: string
-): { id: string; fullPath: string; mimeType: string } | null {
-  const id = (rawId || '').trim();
-  if (!PROOF_ID_PATTERN.test(id)) return null;
-  const ext = id.split('.').pop() || '';
-  const mimeType = PROOF_MIME_BY_EXT[ext];
-  if (!mimeType) return null;
+  parsed: ParsedProofId
+): string | null {
   const resolvedBase = path.resolve(baseDir);
-  const fullPath = path.resolve(resolvedBase, id);
+  const fullPath = path.resolve(resolvedBase, parsed.id);
   if (!fullPath.startsWith(`${resolvedBase}${path.sep}`)) return null;
-  return { id, fullPath, mimeType };
+  return fullPath;
 }
 
-function resolveConfinedProofPath(
-  rawId: string,
-  forRead = false
-): { id: string; fullPath: string; mimeType: string } | null {
-  const activeDir = getActiveProofsDir();
-  const activeResolved = resolveConfinedProofPathInDir(activeDir, rawId);
-  if (!activeResolved) return null;
-  if (!forRead || fs.existsSync(activeResolved.fullPath)) {
-    return activeResolved;
+// Read-only lookup for any surviving pre-Cloudinary legacy proof files on disk.
+// Never creates directories or writes new proof images locally.
+function findExistingLegacyProofPath(parsed: ParsedProofId): string | null {
+  const dirs = [
+    path.join(PRIMARY_DATA_DIR, 'proofs'),
+    path.join(FALLBACK_DATA_DIR, 'proofs'),
+  ];
+  for (const dir of dirs) {
+    const fullPath = resolveConfinedProofPathInDir(dir, parsed);
+    if (!fullPath) continue;
+    try {
+      if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+        return fullPath;
+      }
+    } catch {
+      continue;
+    }
   }
-  const alternateBase =
-    activeDataDir === FALLBACK_DATA_DIR
-      ? path.join(PRIMARY_DATA_DIR, 'proofs')
-      : path.join(FALLBACK_DATA_DIR, 'proofs');
-  const altResolved = resolveConfinedProofPathInDir(alternateBase, rawId);
-  if (altResolved && fs.existsSync(altResolved.fullPath)) {
-    return altResolved;
+  return null;
+}
+
+function scheduleLegacyProofBackupToCloudinary(parsed: ParsedProofId, data: Buffer): void {
+  if (!getCloudinaryConfig()) return;
+  if (data.byteLength === 0 || data.byteLength > MAX_PROOF_BYTES) return;
+  const detected = detectImageFormatFromBuffer(data);
+  if (!detected) return;
+  if (inFlightLegacyMigrations.has(parsed.id)) return;
+  inFlightLegacyMigrations.add(parsed.id);
+  void uploadBufferToCloudinaryPrivate(data, parsed.stem, detected.ext)
+    .catch((err) => {
+      const code = getCloudinaryHttpCode(err);
+      console.warn(
+        `Background backup of legacy proof ${parsed.id} to Cloudinary skipped${code ? ` (HTTP ${code})` : ''}.`
+      );
+    })
+    .finally(() => {
+      inFlightLegacyMigrations.delete(parsed.id);
+    });
+}
+
+async function backfillLegacyLocalProofsToCloudinary(): Promise<void> {
+  if (!getCloudinaryConfig()) return;
+  const dirs = [
+    path.join(PRIMARY_DATA_DIR, 'proofs'),
+    path.join(FALLBACK_DATA_DIR, 'proofs'),
+  ];
+  const seen = new Set<string>();
+
+  for (const dir of dirs) {
+    try {
+      if (!fs.existsSync(dir)) continue;
+      const entries = fs.readdirSync(dir);
+      for (const entry of entries) {
+        if (seen.has(entry)) continue;
+        const parsed = parseProofId(entry);
+        if (!parsed) continue;
+        seen.add(entry);
+        const fullPath = resolveConfinedProofPathInDir(dir, parsed);
+        if (!fullPath) continue;
+        try {
+          const stat = fs.statSync(fullPath);
+          if (!stat.isFile() || stat.size === 0 || stat.size > MAX_PROOF_BYTES) continue;
+          const data = fs.readFileSync(fullPath);
+          const detected = detectImageFormatFromBuffer(data);
+          if (!detected) continue;
+          await uploadBufferToCloudinaryPrivate(data, parsed.stem, detected.ext);
+        } catch (err) {
+          const code = getCloudinaryHttpCode(err);
+          console.warn(
+            `Legacy proof backup skipped for ${parsed.id}${code ? ` (HTTP ${code})` : ''}.`
+          );
+        }
+      }
+    } catch {
+      // Ignore unreadable legacy directories
+    }
   }
-  return activeResolved;
 }
 
 function sanitizeProofDisplayName(rawName: unknown, ext: string): string {
@@ -631,114 +931,202 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
-  /* ==================== PAYMENT & DEPOSIT PROOF IMAGES ==================== */
-  app.post('/api/proofs', requireAuth, (req, res) => {
-    const body = (req.body || {}) as { fileName?: unknown; base64Data?: unknown };
-    if (typeof body.base64Data !== 'string' || !body.base64Data.trim()) {
-      res.status(400).json({ error: 'Image data is required.' });
-      return;
-    }
-
-    let rawBase64 = body.base64Data.trim();
-    if (rawBase64.startsWith('data:')) {
-      const prefixMatch = rawBase64.match(
-        /^data:image\/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i
-      );
-      if (!prefixMatch) {
-        res.status(400).json({ error: 'Only JPEG, PNG, WebP, or GIF images are allowed.' });
-        return;
-      }
-      rawBase64 = prefixMatch[2];
-    }
-
-    const compactBase64 = rawBase64.replace(/\s+/g, '');
-    if (compactBase64.length === 0 || compactBase64.length > MAX_PROOF_BASE64_CHARS) {
-      res.status(413).json({ error: 'Proof image must be under 5 MB.' });
-      return;
-    }
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(compactBase64) || compactBase64.length % 4 !== 0) {
-      res.status(400).json({ error: 'Invalid base64 image payload.' });
-      return;
-    }
-
-    const buffer = Buffer.from(compactBase64, 'base64');
-    if (buffer.byteLength === 0 || buffer.byteLength > MAX_PROOF_BYTES) {
-      res.status(413).json({ error: 'Proof image must be under 5 MB.' });
-      return;
-    }
-
-    const detected = detectImageFormatFromBuffer(buffer);
-    if (!detected) {
-      res.status(400).json({
-        error: 'Unsupported image format. Please upload a valid JPEG, PNG, WebP, or GIF photo.',
-      });
-      return;
-    }
-
-    const id = `proof_${crypto.randomBytes(16).toString('hex')}.${detected.ext}`;
-
+  /* ==================== PAYMENT & DEPOSIT PROOF IMAGES (PRIVATE CLOUDINARY) ==================== */
+  app.post('/api/proofs', requireAuth, async (req, res) => {
     try {
-      const proofsDir = ensureProofsDir();
-      const resolved = resolveConfinedProofPathInDir(proofsDir, id);
-      if (!resolved) {
-        res.status(500).json({ error: 'Unable to allocate proof storage path.' });
+      if (!getCloudinaryConfig()) {
+        res.status(503).json({
+          error:
+            'Permanent cloud image storage (Cloudinary) is not configured on this server. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in your server environment variables.',
+        });
         return;
       }
-      writeFileAtomic(resolved.fullPath, buffer);
+
+      const body = (req.body || {}) as { fileName?: unknown; base64Data?: unknown };
+      if (typeof body.base64Data !== 'string' || !body.base64Data.trim()) {
+        res.status(400).json({ error: 'Image data is required.' });
+        return;
+      }
+
+      let rawBase64 = body.base64Data.trim();
+      if (rawBase64.startsWith('data:')) {
+        const prefixMatch = rawBase64.match(
+          /^data:image\/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i
+        );
+        if (!prefixMatch) {
+          res.status(400).json({ error: 'Only JPEG, PNG, WebP, or GIF images are allowed.' });
+          return;
+        }
+        rawBase64 = prefixMatch[2];
+      }
+
+      const compactBase64 = rawBase64.replace(/\s+/g, '');
+      if (compactBase64.length === 0 || compactBase64.length > MAX_PROOF_BASE64_CHARS) {
+        res.status(413).json({ error: 'Proof image must be under 5 MB.' });
+        return;
+      }
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(compactBase64) || compactBase64.length % 4 !== 0) {
+        res.status(400).json({ error: 'Invalid base64 image payload.' });
+        return;
+      }
+
+      const buffer = Buffer.from(compactBase64, 'base64');
+      if (buffer.byteLength === 0 || buffer.byteLength > MAX_PROOF_BYTES) {
+        res.status(413).json({ error: 'Proof image must be under 5 MB.' });
+        return;
+      }
+
+      const detected = detectImageFormatFromBuffer(buffer);
+      if (!detected) {
+        res.status(400).json({
+          error: 'Unsupported image format. Please upload a valid JPEG, PNG, WebP, or GIF photo.',
+        });
+        return;
+      }
+
+      const stem = `proof_${crypto.randomBytes(16).toString('hex')}`;
+      const uploaded = await uploadBufferToCloudinaryPrivate(buffer, stem, detected.ext);
+      const id = `${stem}.${uploaded.ext}`;
+      if (!PROOF_ID_PATTERN.test(id)) {
+        res.status(500).json({ error: 'Unable to generate a valid proof attachment reference.' });
+        return;
+      }
 
       res.status(201).json({
         proof: {
-          id: resolved.id,
-          name: sanitizeProofDisplayName(body.fileName, detected.ext),
-          mimeType: detected.mimeType,
-          size: buffer.byteLength,
+          id,
+          name: sanitizeProofDisplayName(body.fileName, uploaded.ext),
+          mimeType: uploaded.mimeType,
+          size: uploaded.bytes,
           uploadedAt: new Date().toISOString(),
         },
       });
     } catch (err) {
-      console.error('Failed to save proof image:', err);
-      res.status(500).json({ error: 'Unable to save proof image to server.' });
+      const code = getCloudinaryHttpCode(err);
+      console.error(`Failed to upload proof image to Cloudinary${code ? ` (HTTP ${code})` : ''}.`);
+      if (code === 401 || code === 403) {
+        res.status(502).json({
+          error:
+            'Could not authenticate with Cloudinary. Please verify CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET on your server.',
+        });
+        return;
+      }
+      if (code === 420 || code === 429) {
+        res.status(429).json({
+          error: 'Cloud image storage rate limit reached. Please wait a moment and try again.',
+        });
+        return;
+      }
+      res.status(502).json({
+        error: 'Unable to save proof image to permanent cloud storage. Please try again.',
+      });
     }
   });
 
-  app.get('/api/proofs/:proofId', requireAuth, (req, res) => {
-    const resolved = resolveConfinedProofPath(String(req.params.proofId || ''), true);
-    if (!resolved) {
+  app.get('/api/proofs/:proofId', requireAuth, async (req, res) => {
+    const parsed = parseProofId(String(req.params.proofId || ''));
+    if (!parsed) {
       res.status(400).json({ error: 'Invalid proof attachment ID.' });
       return;
     }
-    try {
-      if (!fs.existsSync(resolved.fullPath)) {
-        res.status(404).json({ error: 'Proof image not found.' });
-        return;
-      }
-      const data = fs.readFileSync(resolved.fullPath);
-      res.setHeader('Content-Type', resolved.mimeType);
+
+    const sendImageBytes = (data: Buffer, mimeType: ProofMime) => {
+      res.setHeader('Content-Type', mimeType);
       res.setHeader('Content-Length', String(data.byteLength));
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Content-Disposition', `inline; filename="${resolved.id}"`);
+      res.setHeader('Content-Disposition', `inline; filename="${parsed.id}"`);
       res.setHeader('Cache-Control', 'private, no-store');
       res.send(data);
-    } catch (err) {
-      console.error('Failed to read proof image:', err);
+    };
+
+    const tryServeLegacyLocal = (): boolean => {
+      const legacyPath = findExistingLegacyProofPath(parsed);
+      if (!legacyPath) return false;
+      try {
+        const data = fs.readFileSync(legacyPath);
+        const detected = detectImageFormatFromBuffer(data);
+        if (!detected) return false;
+        scheduleLegacyProofBackupToCloudinary(parsed, data);
+        sendImageBytes(data, detected.mimeType);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    try {
+      const hasCloudinary = Boolean(getCloudinaryConfig());
+      if (hasCloudinary) {
+        const outcome = await fetchProofFromCloudinaryPrivate(parsed);
+        if (outcome.status === 'ok') {
+          sendImageBytes(outcome.data, outcome.mimeType);
+          return;
+        }
+        if (outcome.status === 'not_found') {
+          if (tryServeLegacyLocal()) return;
+          res.status(404).json({
+            error:
+              'Proof picture is no longer available. If this receipt was uploaded before permanent cloud storage was enabled, please re-attach it using Replace Photo.',
+          });
+          return;
+        }
+        if (outcome.status === 'auth_error') {
+          console.error(
+            `Cloudinary authentication failed while loading proof (HTTP ${outcome.httpStatus}).`
+          );
+          if (tryServeLegacyLocal()) return;
+          res.status(502).json({
+            error:
+              'Could not authenticate with Cloudinary. Please verify CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET on your server.',
+          });
+          return;
+        }
+        console.error(
+          `Cloudinary download failed while loading proof${outcome.httpStatus ? ` (HTTP ${outcome.httpStatus})` : ''}.`
+        );
+        if (tryServeLegacyLocal()) return;
+        res.status(502).json({
+          error: 'Temporary error loading proof picture from cloud storage. Please try again.',
+        });
+        return;
+      }
+
+      if (tryServeLegacyLocal()) return;
+      res.status(503).json({
+        error:
+          'Permanent cloud image storage (Cloudinary) is not configured on this server. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET to view proof pictures.',
+      });
+    } catch {
       res.status(500).json({ error: 'Unable to load proof image.' });
     }
   });
 
-  app.delete('/api/proofs/:proofId', requireAuth, (req, res) => {
-    const resolved = resolveConfinedProofPath(String(req.params.proofId || ''), true);
-    if (!resolved) {
+  app.delete('/api/proofs/:proofId', requireAuth, async (req, res) => {
+    const parsed = parseProofId(String(req.params.proofId || ''));
+    if (!parsed) {
       res.status(400).json({ error: 'Invalid proof attachment ID.' });
       return;
     }
+
     try {
-      if (fs.existsSync(resolved.fullPath)) {
-        fs.unlinkSync(resolved.fullPath);
+      if (getCloudinaryConfig()) {
+        await deleteProofFromCloudinaryPrivate(parsed.publicId);
       }
+
+      const legacyPath = findExistingLegacyProofPath(parsed);
+      if (legacyPath) {
+        try {
+          fs.unlinkSync(legacyPath);
+        } catch {
+          // Ignore legacy local cleanup failures
+        }
+      }
+
       res.json({ ok: true });
     } catch (err) {
-      console.error('Failed to delete proof image:', err);
-      res.status(500).json({ error: 'Unable to delete proof image.' });
+      const code = getCloudinaryHttpCode(err);
+      console.error(`Failed to delete proof image from Cloudinary${code ? ` (HTTP ${code})` : ''}.`);
+      res.status(502).json({ error: 'Unable to delete proof image from cloud storage.' });
     }
   });
 
@@ -764,6 +1152,14 @@ async function startServer(): Promise<void> {
   const port = Number(process.env.PORT || 3000);
   app.listen(port, '0.0.0.0', () => {
     console.log(`Gulf International Traders ledger server listening on port ${port}`);
+    if (getCloudinaryConfig()) {
+      console.log('Proof image storage: Cloudinary private cloud storage enabled.');
+      void backfillLegacyLocalProofsToCloudinary();
+    } else {
+      console.warn(
+        'Proof image storage: Cloudinary env vars not set (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET).'
+      );
+    }
   });
 }
 

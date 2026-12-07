@@ -387,7 +387,10 @@ export const ProofViewerModal: React.FC<ProofViewerModalProps> = ({
               Loading proof picture...
             </div>
           ) : error ? (
-            <p className="text-xs text-rose-400">{error}</p>
+            <div className="flex max-w-md flex-col items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-5 py-6 text-center">
+              <ImageIcon className="h-7 w-7 text-rose-400/80" />
+              <p className="text-xs leading-relaxed text-rose-300">{error}</p>
+            </div>
           ) : blobUrl ? (
             <img
               src={blobUrl}

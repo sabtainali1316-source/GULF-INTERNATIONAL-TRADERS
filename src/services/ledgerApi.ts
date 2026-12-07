@@ -392,8 +392,11 @@ export async function uploadProofImage(file: File): Promise<ProofAttachment> {
     }),
   });
   handleUnauthorizedIfNeeded(res);
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not upload proof picture.'));
+  }
   const body = (await res.json()) as { proof?: ProofAttachment; error?: string };
-  if (!res.ok || !body.proof) {
+  if (!body.proof) {
     throw new Error(body.error || 'Could not upload proof picture.');
   }
   return body.proof;
@@ -406,7 +409,7 @@ export async function fetchProofBlobUrl(proofId: string): Promise<string> {
   });
   handleUnauthorizedIfNeeded(res);
   if (!res.ok) {
-    throw new Error('Could not load proof picture.');
+    throw new Error(await readErrorMessage(res, 'Could not load proof picture.'));
   }
   const blob = await res.blob();
   return URL.createObjectURL(blob);
@@ -419,7 +422,7 @@ export async function deleteProofImage(proofId: string): Promise<void> {
   });
   handleUnauthorizedIfNeeded(res);
   if (!res.ok && res.status !== 404) {
-    throw new Error('Could not delete proof picture.');
+    throw new Error(await readErrorMessage(res, 'Could not delete proof picture.'));
   }
 }
 
