@@ -10,6 +10,7 @@
   html {
     font-family: var(--font-sans);
     color-scheme: dark;
+    accent-color: #10b981;
     overflow-x: clip;
     -webkit-text-size-adjust: 100%;
   }
@@ -29,11 +30,171 @@
   }
 
   @media (max-width: 639px) {
-    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
     select,
     textarea {
       font-size: 16px !important;
     }
+  }
+
+  /* Custom dark slate + emerald scrollbars (Chrome, Edge, Safari, Android WebView) */
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: #020617;
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: #334155;
+    border: 2px solid #020617;
+    border-radius: 9999px;
+    transition: background-color 150ms ease;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #059669;
+  }
+
+  *::-webkit-scrollbar-thumb:active {
+    background: #10b981;
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: #020617;
+  }
+
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  /* Slimmer scrollbars inside cards, tables, sidebar, and modals */
+  aside *::-webkit-scrollbar,
+  main *::-webkit-scrollbar,
+  form::-webkit-scrollbar,
+  form *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  aside *::-webkit-scrollbar-track,
+  main *::-webkit-scrollbar-track,
+  form::-webkit-scrollbar-track,
+  form *::-webkit-scrollbar-track {
+    background: #0f172a;
+    border-radius: 9999px;
+  }
+
+  aside *::-webkit-scrollbar-thumb,
+  main *::-webkit-scrollbar-thumb,
+  form::-webkit-scrollbar-thumb,
+  form *::-webkit-scrollbar-thumb {
+    background: #334155;
+    border: 1.5px solid #0f172a;
+    border-radius: 9999px;
+  }
+
+  aside *::-webkit-scrollbar-thumb:hover,
+  main *::-webkit-scrollbar-thumb:hover,
+  form::-webkit-scrollbar-thumb:hover,
+  form *::-webkit-scrollbar-thumb:hover {
+    background: #059669;
+  }
+
+  aside *::-webkit-scrollbar-thumb:active,
+  main *::-webkit-scrollbar-thumb:active,
+  form::-webkit-scrollbar-thumb:active,
+  form *::-webkit-scrollbar-thumb:active {
+    background: #10b981;
+  }
+
+  /* Firefox thin themed scrollbars (guarded so Chromium keeps ::-webkit-scrollbar) */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: #334155 #020617;
+    }
+
+    aside *,
+    main *,
+    form,
+    form * {
+      scrollbar-color: #334155 #0f172a;
+    }
+  }
+
+  /* Themed range sliders */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 9999px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: #1e293b;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -5px;
+    border-radius: 9999px;
+    background: #10b981;
+    border: 2px solid #020617;
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.45);
+    transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    background: #34d399;
+    transform: scale(1.08);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+  }
+
+  input[type="range"]:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.4);
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: #1e293b;
+    border: 1px solid #334155;
+  }
+
+  input[type="range"]::-moz-range-progress {
+    height: 6px;
+    border-radius: 9999px;
+    background: #059669;
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background: #10b981;
+    border: 2px solid #020617;
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.45);
+    transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+  }
+
+  input[type="range"]::-moz-range-thumb:hover {
+    background: #34d399;
+    transform: scale(1.08);
   }
 }
 
