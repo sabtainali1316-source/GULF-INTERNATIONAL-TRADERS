@@ -7,7 +7,6 @@ import {
   Download,
   FileSpreadsheet,
   Flower2,
-  KeyRound,
   Landmark,
   LayoutDashboard,
   Loader2,
@@ -31,10 +30,8 @@ import { DailyReportView } from './components/DailyReportView';
 import { ExpensesView } from './components/ExpensesView';
 import { FloatingQuickActions } from './components/FloatingQuickActions';
 import { KarachiShipmentsView } from './components/KarachiShipmentsView';
-import { LoginGate } from './components/LoginGate';
 import {
   AddPartyModal,
-  ChangePasswordModal,
   ConfirmActionModal,
   NewDepositModal,
   NewExpenseModal,
@@ -68,11 +65,7 @@ import {
   updateCloudAutoSync,
 } from './services/cloudLedger';
 import {
-  AuthStatus,
-  clearSessionToken,
   deleteProofImage,
-  fetchAuthStatus,
-  hasSessionToken,
   loadLedgerState,
   normalizeLedgerState,
   parseLedgerBackup,
@@ -80,6 +73,7 @@ import {
   saveLedgerState,
   setOnUnauthorized,
   uploadProofImage,
+  verifyServerGoogleAccess,
 } from './services/ledgerApi';
 import {
   DepositEntry,
@@ -129,8 +123,11 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ classN
 ];
 
 export default function App() {
-  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [state, setState] = useState<LedgerState | null>(null);
+  const [cloudAuthorizedUid, setCloudAuthorizedUid] = useState<string | null>(null);
+  const [cloudUnauthorized, setCloudUnauthorized] = useState(false);
+  const [authBootstrapAttempt, setAuthBootstrapAttempt] = useState(0);
+  const explicitSignInRef = useRef(false);
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [karachiToday, setKarachiToday] = useState<string>(() => getKarachiTodayIso());
   const [workingDate, setWorkingDate] = useState<string>(() => getKarachiTodayIso());
@@ -232,7 +229,6 @@ export default function App() {
   const [showLogWastage, setShowLogWastage] = useState(false);
   const [karachiModalVarietyId, setKarachiModalVarietyId] = useState<string | undefined | null>(null);
   const [showAddParty, setShowAddParty] = useState(false);
-  const [showChangePassword, setShowChangePassword] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
   const [proofViewer, setProofViewer] = useState<ProofViewerTarget | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -242,47 +238,36 @@ export default function App() {
     onConfirm: () => void;
   } | null>(null);
 
+  const resetActiveSessionUi = useCallback(() => {
+    setState(null);
+    setShowResetModal(false);
+    setShowCloudModal(false);
+    setCloudMeta(null);
+    setCloudConflict(null);
+    setCloudAuthorizedUid(null);
+    setCloudSyncedUid(null);
+    setProofViewer(null);
+    setEditingSale(null);
+    setEditingPayment(null);
+    setEditingDeposit(null);
+    setEditingExpense(null);
+    setEditingPurchase(null);
+    reconciledUidRef.current = null;
+    if (cloudDebounceRef.current) {
+      window.clearTimeout(cloudDebounceRef.current);
+      cloudDebounceRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     setOnUnauthorized(() => {
-      setState(null);
-      setShowResetModal(false);
-      setShowCloudModal(false);
-      setCloudConflict(null);
-      setCloudSyncedUid(null);
-      setCloudGateError(null);
-      setProofViewer(null);
-      setEditingSale(null);
-      setEditingPayment(null);
-      setEditingDeposit(null);
-      setEditingExpense(null);
-      setEditingPurchase(null);
-      reconciledUidRef.current = null;
-      if (cloudDebounceRef.current) {
-        window.clearTimeout(cloudDebounceRef.current);
-        cloudDebounceRef.current = null;
-      }
-      setAuthStatus((prev) =>
-        prev
-          ? { ...prev, authenticated: false }
-          : { configured: true, mode: 'claimed', authenticated: false }
-      );
-    });
-
-    let active = true;
-    fetchAuthStatus()
-      .then((status) => {
-        if (active) setAuthStatus(status);
-      })
-      .catch(() => {
-        if (active) {
-          setAuthStatus({ configured: false, mode: 'unclaimed', authenticated: false });
-        }
+      resetActiveSessionUi();
+      setCloudGateError('Your Google session expired. Please sign in again to continue.');
+      void signOutGoogleCloud().catch(() => {
+        // Ignore sign-out cleanup errors
       });
-
-    return () => {
-      active = false;
-    };
-  }, []);
+    });
+  }, [resetActiveSessionUi]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -296,21 +281,17 @@ export default function App() {
       setCloudUser(user);
       setCloudAuthReady(true);
       if (!user) {
-        setCloudMeta(null);
-        setCloudConflict(null);
-        setCloudSyncedUid(null);
-        setShowCloudModal(false);
-        reconciledUidRef.current = null;
-        if (cloudDebounceRef.current) {
-          window.clearTimeout(cloudDebounceRef.current);
-          cloudDebounceRef.current = null;
-        }
+        resetActiveSessionUi();
+        setCloudUnauthorized(false);
       } else {
+        setCloudUnauthorized(false);
+        setCloudGateError(null);
+        setCloudAuthorizedUid((prev) => (prev === user.uid ? prev : null));
         setCloudSyncedUid((prev) => (prev === user.uid ? prev : null));
       }
     });
     return unsubscribe;
-  }, []);
+  }, [resetActiveSessionUi]);
 
   const scheduleCloudAutoSave = useCallback(
     (nextState: LedgerState) => {
@@ -424,28 +405,89 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (!authStatus?.authenticated || !cloudAuthReady || !cloudUser || !state) return;
-    if (reconciledUidRef.current === cloudUser.uid) return;
-    reconciledUidRef.current = cloudUser.uid;
-    void reconcileCloudForUser(cloudUser, state, false);
-  }, [authStatus?.authenticated, cloudAuthReady, cloudUser, state, reconcileCloudForUser]);
+    if (!cloudAuthReady || !cloudUser) return;
+    if (!cloudUser.emailVerified) {
+      setCloudAuthorizedUid(null);
+      setCloudUnauthorized(false);
+      setCloudSyncedUid(null);
+      setState(null);
+      return;
+    }
+    if (reconciledUidRef.current === cloudUser.uid) {
+      return;
+    }
 
-  useEffect(() => {
-    if (!authStatus?.authenticated || !hasSessionToken()) return;
     let active = true;
-    loadLedgerState()
-      .then((loaded) => {
+    const runKey = cloudUser.uid;
+    const uploadIfEmpty = explicitSignInRef.current;
+    explicitSignInRef.current = false;
+
+    const bootstrap = async () => {
+      setCloudBusy(true);
+      setCloudGateError(null);
+      setCloudUnauthorized(false);
+      try {
+        const access = await verifyServerGoogleAccess();
         if (!active) return;
-        setState(loaded);
-        syncKarachiClock(false);
-      })
-      .catch(() => {
-        // Handled by unauthorized handler
-      });
+        if (!access.authenticated) {
+          setCloudAuthorizedUid(null);
+          setCloudGateError(
+            'Could not verify your Google session with the server. Please retry or sign in again.'
+          );
+          return;
+        }
+        if (!access.authorized) {
+          setCloudAuthorizedUid(null);
+          setCloudUnauthorized(true);
+          setState(null);
+          setCloudSyncedUid(null);
+          return;
+        }
+
+        setCloudAuthorizedUid(runKey);
+
+        let localSnapshot = stateRef.current;
+        if (!localSnapshot) {
+          try {
+            localSnapshot = await loadLedgerState();
+          } catch (loadErr) {
+            const msg = loadErr instanceof Error ? loadErr.message : '';
+            if (msg === 'Authentication required') {
+              return;
+            }
+            // Fall back to baseline seed in memory so Firestore cloud restore can still run
+            localSnapshot = normalizeLedgerState(DECEMBER_2026_SEED);
+          }
+          if (!active) return;
+          setState(localSnapshot);
+          syncKarachiClock(false);
+        }
+
+        reconciledUidRef.current = runKey;
+        await reconcileCloudForUser(cloudUser, localSnapshot, uploadIfEmpty);
+      } catch (err) {
+        if (!active) return;
+        reconciledUidRef.current = null;
+        const msg = formatCloudErrorMessage(err);
+        setCloudGateError(msg);
+      } finally {
+        if (active) {
+          setCloudBusy(false);
+        }
+      }
+    };
+
+    void bootstrap();
     return () => {
       active = false;
     };
-  }, [authStatus?.authenticated, syncKarachiClock]);
+  }, [
+    cloudAuthReady,
+    cloudUser,
+    authBootstrapAttempt,
+    reconcileCloudForUser,
+    syncKarachiClock,
+  ]);
 
   const commitState = (updater: (prev: LedgerState) => LedgerState, message?: string) => {
     setState((prev) => {
@@ -734,46 +776,41 @@ export default function App() {
   const handleCloudSignIn = useCallback(async () => {
     setCloudBusy(true);
     setCloudGateError(null);
+    setCloudUnauthorized(false);
+    explicitSignInRef.current = true;
     try {
       const user = await signInWithGoogleCloud();
+      reconciledUidRef.current = null;
       setCloudUser(user);
-      const current = stateRef.current;
-      if (current) {
-        reconciledUidRef.current = user.uid;
-        await reconcileCloudForUser(user, current, true);
-      }
+      setAuthBootstrapAttempt((prev) => prev + 1);
     } catch (err) {
+      explicitSignInRef.current = false;
       const msg = formatCloudErrorMessage(err);
       setCloudGateError(msg);
       showToast(msg);
-    } finally {
       setCloudBusy(false);
     }
-  }, [reconcileCloudForUser, showToast]);
+  }, [showToast]);
 
   const handleCloudRetryRestore = useCallback(async () => {
     const user = cloudUserRef.current;
-    const current = stateRef.current;
-    if (!user || !current) return;
-    reconciledUidRef.current = user.uid;
-    await reconcileCloudForUser(user, current, true);
-  }, [reconcileCloudForUser]);
+    if (!user) return;
+    setCloudGateError(null);
+    setCloudUnauthorized(false);
+    explicitSignInRef.current = true;
+    reconciledUidRef.current = null;
+    setCloudAuthorizedUid(null);
+    setAuthBootstrapAttempt((prev) => prev + 1);
+  }, []);
 
   const handleCloudSignOut = useCallback(async () => {
     setCloudBusy(true);
     setCloudGateError(null);
     try {
-      if (cloudDebounceRef.current) {
-        window.clearTimeout(cloudDebounceRef.current);
-        cloudDebounceRef.current = null;
-      }
       await signOutGoogleCloud();
-      setCloudMeta(null);
-      setCloudConflict(null);
-      setCloudSyncedUid(null);
-      setShowCloudModal(false);
-      reconciledUidRef.current = null;
-      showToast('Signed out of Cloud Save');
+      resetActiveSessionUi();
+      setCloudUnauthorized(false);
+      showToast('Signed out');
     } catch (err) {
       const msg = formatCloudErrorMessage(err);
       setCloudGateError(msg);
@@ -781,7 +818,7 @@ export default function App() {
     } finally {
       setCloudBusy(false);
     }
-  }, [showToast]);
+  }, [resetActiveSessionUi, showToast]);
 
   const handleCloudSaveNow = useCallback(async () => {
     const user = cloudUserRef.current;
@@ -894,7 +931,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!authStatus?.authenticated || !state) return;
+    if (!cloudUser || cloudSyncedUid !== cloudUser.uid || !state) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
@@ -903,7 +940,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [authStatus?.authenticated, state, handleSaveAllData]);
+  }, [cloudUser, cloudSyncedUid, state, handleSaveAllData]);
 
   const handleExportBackup = useCallback(() => {
     if (!state) return;
@@ -1198,80 +1235,39 @@ export default function App() {
     setEditingPurchase(null);
   };
 
-  const handleLockSession = () => {
-    clearSessionToken();
-    setState(null);
-    setShowResetModal(false);
-    setShowCloudModal(false);
-    setCloudConflict(null);
-    setCloudSyncedUid(null);
-    setCloudGateError(null);
-    setProofViewer(null);
-    setEditingSale(null);
-    setEditingPayment(null);
-    setEditingDeposit(null);
-    setEditingExpense(null);
-    setEditingPurchase(null);
-    reconciledUidRef.current = null;
-    if (cloudDebounceRef.current) {
-      window.clearTimeout(cloudDebounceRef.current);
-      cloudDebounceRef.current = null;
-    }
-    setAuthStatus((prev) =>
-      prev
-        ? { ...prev, authenticated: false }
-        : { configured: true, mode: 'claimed', authenticated: false }
-    );
-  };
-
-  if (!authStatus) {
+  if (!cloudAuthReady) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-slate-950 text-slate-100">
         <div className="text-center">
           <p className="font-display text-lg font-semibold text-white">
             Gulf International Traders
           </p>
-          <p className="mt-1 text-xs text-slate-400">Checking session security...</p>
+          <p className="mt-1 text-xs text-slate-400">Checking Google sign-in...</p>
         </div>
       </div>
     );
   }
 
-  if (!authStatus.authenticated || !hasSessionToken()) {
-    return (
-      <LoginGate
-        authStatus={authStatus}
-        onAuthenticated={(nextStatus) => setAuthStatus(nextStatus)}
-      />
-    );
-  }
-
-  if (!state || !cloudAuthReady) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-slate-950 text-slate-100">
-        <div className="text-center">
-          <p className="font-display text-lg font-semibold text-white">
-            Gulf International Traders
-          </p>
-          <p className="mt-1 text-xs text-slate-400">
-            {!state ? 'Loading Lahore Branch Ledger...' : 'Checking Cloud Save connection...'}
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!cloudUser || !cloudUser.emailVerified || cloudSyncedUid !== cloudUser.uid) {
+  if (
+    !cloudUser ||
+    !cloudUser.emailVerified ||
+    cloudUnauthorized ||
+    cloudAuthorizedUid !== cloudUser.uid ||
+    cloudSyncedUid !== cloudUser.uid ||
+    !state
+  ) {
     return (
       <CloudLoginGate
         user={cloudUser}
         busy={cloudBusy}
-        syncing={Boolean(cloudUser && cloudUser.emailVerified && !cloudGateError)}
+        syncing={Boolean(
+          cloudUser && cloudUser.emailVerified && !cloudUnauthorized && !cloudGateError
+        )}
+        unauthorized={cloudUnauthorized}
         error={cloudGateError}
         onSignIn={handleCloudSignIn}
         onRetryRestore={handleCloudRetryRestore}
         onSignOutCloud={handleCloudSignOut}
-        onLockBack={handleLockSession}
       />
     );
   }
@@ -1372,15 +1368,7 @@ export default function App() {
               {cloudUser ? 'Cloud Save & Restore' : 'Connect Cloud Save'}
             </span>
           </button>
-          {authStatus.mode === 'claimed' && (
-            <button
-              onClick={() => setShowChangePassword(true)}
-              className="flex w-full items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              <span>Change Password</span>
-            </button>
-          )}
+
           <input
             ref={backupInputRef}
             type="file"
@@ -1435,11 +1423,13 @@ export default function App() {
             <span>Reset Dec 2026 Baseline</span>
           </button>
           <button
-            onClick={handleLockSession}
-            className="flex w-full items-center gap-2 rounded-lg border border-slate-800 px-3 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/10 hover:text-rose-200"
+            type="button"
+            onClick={() => void handleCloudSignOut()}
+            disabled={cloudBusy}
+            className="flex w-full items-center gap-2 rounded-lg border border-slate-800 px-3 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/10 hover:text-rose-200 disabled:opacity-60"
           >
             <LogOut className="h-3.5 w-3.5" />
-            <span>Lock &amp; Sign Out</span>
+            <span>Sign Out</span>
           </button>
         </div>
       </aside>
@@ -2135,12 +2125,7 @@ export default function App() {
         />
       )}
 
-      {showChangePassword && (
-        <ChangePasswordModal
-          onClose={() => setShowChangePassword(false)}
-          onSuccess={() => showToast('Login password updated')}
-        />
-      )}
+
 
       {showResetModal && (
         <ResetLedgerModal
@@ -2220,7 +2205,6 @@ export default function App() {
             showLogWastage ||
             karachiModalVarietyId !== null ||
             showAddParty ||
-            showChangePassword ||
             showResetModal ||
             showCloudModal ||
             confirmDialog ||

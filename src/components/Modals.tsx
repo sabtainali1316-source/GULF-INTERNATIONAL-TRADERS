@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
-import { changeAdminPassword, deleteProofImage } from '../services/ledgerApi';
+import { deleteProofImage } from '../services/ledgerApi';
 import {
   DepositChannel,
   DepositEntry,
@@ -1476,131 +1476,7 @@ export const AddPartyModal: React.FC<AddPartyModalProps> = ({ nextSrNo, onClose,
   );
 };
 
-/* ==================== CHANGE PASSWORD MODAL ==================== */
-interface ChangePasswordModalProps {
-  onClose: () => void;
-  onSuccess: () => void;
-}
 
-export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
-  onClose,
-  onSuccess,
-}) => {
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (newPassword.length < 6) {
-      setError('New password must be at least 6 characters.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError('New passwords do not match.');
-      return;
-    }
-    setSaving(true);
-    try {
-      await changeAdminPassword(currentPassword, newPassword);
-      onSuccess();
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update password');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4">
-      <form
-        onSubmit={handleSubmit}
-        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
-      >
-        <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-          <div>
-            <h3 className="font-display text-lg font-bold text-white">Change Login Password</h3>
-            <p className="text-xs text-slate-400">Update your Lahore Branch ledger password</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="mt-4 space-y-3.5">
-          <div>
-            <label className="block text-xs font-semibold text-slate-300">Current Password</label>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-300">
-              New Password (min 6 characters)
-            </label>
-            <input
-              type="password"
-              required
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-300">
-              Confirm New Password
-            </label>
-            <input
-              type="password"
-              required
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className={inputClass}
-            />
-          </div>
-
-          {error && (
-            <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-              {error}
-            </div>
-          )}
-        </div>
-
-        <div className="mt-6 flex justify-end gap-2 border-t border-slate-800 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
-          >
-            {saving ? 'Updating...' : 'Update Password'}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-};
 
 /* ==================== INLINE CONFIRMATION DIALOG ==================== */
 interface ConfirmActionModalProps {

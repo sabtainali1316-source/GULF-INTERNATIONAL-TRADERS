@@ -4,6 +4,9 @@ import type { UploadApiResponse } from 'cloudinary';
 import crypto from 'crypto';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
+import { getApp, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth as getFirebaseAdminAuth } from 'firebase-admin/auth';
+import type { DecodedIdToken } from 'firebase-admin/auth';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -17,7 +20,6 @@ const __dirname = path.dirname(__filename);
 const PRIMARY_DATA_DIR = path.resolve(__dirname, 'data');
 const FALLBACK_DATA_DIR = path.join(os.tmpdir(), 'gulf-ledger-data');
 const LEDGER_FILENAME = 'gulf-ledger.json';
-const AUTH_FILENAME = 'gulf-auth.json';
 let activeDataDir = PRIMARY_DATA_DIR;
 let dataDirResolved = false;
 let memoryLedgerCache: Record<string, unknown> | null = null;
@@ -61,21 +63,39 @@ let configuredCloudinaryFingerprint = '';
 let warnedInvalidCloudName = false;
 const inFlightLegacyMigrations = new Set<string>();
 
-const SESSION_SECRET = process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
-const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+const DEFAULT_ALLOWED_GOOGLE_EMAIL = 'sabtainalibajwa@gmail.com';
 
-interface StoredAuth {
-  passwordHash: string;
-  createdAt: string;
-  updatedAt: string;
+function loadFirebaseProjectId(): string | null {
+  try {
+    const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (!fs.existsSync(configPath)) return null;
+    const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as { projectId?: unknown };
+    const projectId = typeof parsed.projectId === 'string' ? parsed.projectId.trim() : '';
+    if (!projectId || projectId === 'remixed-project-id') return null;
+    return projectId;
+  } catch {
+    return null;
+  }
 }
 
-interface LoginAttemptBucket {
-  count: number;
-  resetAt: number;
-}
+const FIREBASE_PROJECT_ID = loadFirebaseProjectId();
+const firebaseAdminAuth = FIREBASE_PROJECT_ID
+  ? getFirebaseAdminAuth(
+      getApps().length ? getApp() : initializeApp({ projectId: FIREBASE_PROJECT_ID })
+    )
+  : null;
 
-const loginAttempts = new Map<string, LoginAttemptBucket>();
+function getAllowedGoogleEmails(): Set<string> {
+  const raw = process.env.ALLOWED_GOOGLE_EMAILS?.trim();
+  if (!raw) {
+    return new Set([DEFAULT_ALLOWED_GOOGLE_EMAIL]);
+  }
+  const emails = raw
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry.includes('@') && entry.length <= 254);
+  return new Set(emails.length > 0 ? emails : [DEFAULT_ALLOWED_GOOGLE_EMAIL]);
+}
 
 function canWriteDirectory(dir: string): boolean {
   try {
@@ -154,131 +174,61 @@ function writeFileAtomic(targetFile: string, content: string | Buffer): void {
   }
 }
 
-function readAuthFile(): StoredAuth | null {
-  const candidates =
-    activeDataDir === FALLBACK_DATA_DIR
-      ? [path.join(FALLBACK_DATA_DIR, AUTH_FILENAME), path.join(PRIMARY_DATA_DIR, AUTH_FILENAME)]
-      : [path.join(PRIMARY_DATA_DIR, AUTH_FILENAME), path.join(FALLBACK_DATA_DIR, AUTH_FILENAME)];
-
-  for (const filePath of candidates) {
-    try {
-      if (!fs.existsSync(filePath)) continue;
-      const raw = fs.readFileSync(filePath, 'utf-8');
-      if (!raw.trim()) continue;
-      const parsed = JSON.parse(raw) as Partial<StoredAuth>;
-      if (typeof parsed.passwordHash === 'string' && parsed.passwordHash.includes(':')) {
-        return parsed as StoredAuth;
-      }
-    } catch {
-      continue;
-    }
-  }
-  return null;
-}
-
-function writeAuthFile(record: StoredAuth): void {
-  const serialized = JSON.stringify(record, null, 2);
-  const dir = getWritableDataDir();
-  try {
-    writeFileAtomic(path.join(dir, AUTH_FILENAME), serialized);
-  } catch (err) {
-    if (dir !== FALLBACK_DATA_DIR) {
-      activeDataDir = FALLBACK_DATA_DIR;
-      writeFileAtomic(path.join(FALLBACK_DATA_DIR, AUTH_FILENAME), serialized);
-      return;
-    }
-    throw err;
-  }
-}
-
-function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
-}
-
-function verifyScryptPassword(password: string, storedHash: string): boolean {
-  const [salt, hashHex] = storedHash.split(':');
-  if (!salt || !hashHex) return false;
-  const expected = Buffer.from(hashHex, 'hex');
-  const actual = crypto.scryptSync(password, salt, 64);
-  if (expected.length !== actual.length) return false;
-  return crypto.timingSafeEqual(expected, actual);
-}
-
-function verifyEnvPassword(password: string, envPasscode: string): boolean {
-  const a = crypto.createHash('sha256').update(password).digest();
-  const b = crypto.createHash('sha256').update(envPasscode).digest();
-  return crypto.timingSafeEqual(a, b);
-}
-
-function getAuthMode(): { configured: boolean; mode: 'env' | 'claimed' | 'unclaimed' } {
-  const envPass = process.env.ADMIN_PASSWORD?.trim();
-  if (envPass) {
-    return { configured: true, mode: 'env' };
-  }
-  const stored = readAuthFile();
-  if (stored) {
-    return { configured: true, mode: 'claimed' };
-  }
-  return { configured: false, mode: 'unclaimed' };
-}
-
-function signSessionToken(): string {
-  const exp = Date.now() + TOKEN_TTL_MS;
-  const payload = Buffer.from(JSON.stringify({ sub: 'admin', exp }), 'utf-8').toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
-  return `${payload}.${sig}`;
-}
-
-function verifySessionToken(token: string | undefined): boolean {
-  if (!token || !token.includes('.')) return false;
-  const [payload, sig] = token.split('.');
-  if (!payload || !sig) return false;
-  const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
-    .update(payload)
-    .digest('base64url');
-  const a = Buffer.from(sig, 'utf-8');
-  const b = Buffer.from(expectedSig, 'utf-8');
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return false;
-  }
-  try {
-    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as {
-      sub?: string;
-      exp?: number;
-    };
-    return decoded.sub === 'admin' && typeof decoded.exp === 'number' && decoded.exp > Date.now();
-  } catch {
-    return false;
-  }
-}
-
 function extractBearer(req: Request): string | undefined {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) return undefined;
-  return header.slice(7).trim();
+  const token = header.slice(7).trim();
+  return token.length > 0 ? token : undefined;
 }
 
-function requireAuth(req: Request, res: Response, next: NextFunction): void {
+async function verifyGoogleBearerToken(token: string | undefined): Promise<DecodedIdToken | null> {
+  if (!token || !firebaseAdminAuth) return null;
+  try {
+    // Public-key signature & claim check only (checkRevoked=false requires no IAM / keys)
+    return await firebaseAdminAuth.verifyIdToken(token);
+  } catch {
+    return null;
+  }
+}
+
+function isAuthorizedGoogleUser(decoded: DecodedIdToken): {
+  verified: boolean;
+  allowed: boolean;
+  email: string;
+} {
+  const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+  const verified = decoded.email_verified === true && email.length > 0;
+  const allowed = verified && getAllowedGoogleEmails().has(email);
+  return { verified, allowed, email };
+}
+
+async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  if (!firebaseAdminAuth) {
+    res.status(503).json({ error: 'Google authentication is not configured on this server.' });
+    return;
+  }
   const token = extractBearer(req);
-  if (!verifySessionToken(token)) {
+  const decoded = await verifyGoogleBearerToken(token);
+  if (!decoded) {
     res.status(401).json({ error: 'Authentication required' });
     return;
   }
-  next();
-}
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const bucket = loginAttempts.get(ip);
-  if (!bucket || bucket.resetAt <= now) {
-    loginAttempts.set(ip, { count: 1, resetAt: now + 5 * 60 * 1000 });
-    return false;
+  const check = isAuthorizedGoogleUser(decoded);
+  if (!check.verified) {
+    res.status(403).json({
+      error: 'A verified Google account is required to access this ledger.',
+      code: 'EMAIL_NOT_VERIFIED',
+    });
+    return;
   }
-  bucket.count += 1;
-  return bucket.count > 12;
+  if (!check.allowed) {
+    res.status(403).json({
+      error: 'This Google account is not authorized to access this ledger.',
+      code: 'EMAIL_NOT_ALLOWED',
+    });
+    return;
+  }
+  next();
 }
 
 function readLedgerFile(): Record<string, unknown> | null {
@@ -741,108 +691,31 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
-  app.get('/api/auth/status', (req, res) => {
-    const status = getAuthMode();
-    const token = extractBearer(req);
-    const authenticated = status.configured && verifySessionToken(token);
-    res.json({
-      configured: status.configured,
-      mode: status.mode,
-      authenticated,
-    });
-  });
-
-  app.post('/api/auth/setup', (req, res) => {
-    const status = getAuthMode();
-    if (status.configured) {
-      res.status(409).json({ error: 'Admin password is already configured' });
-      return;
-    }
-    const { password } = (req.body || {}) as { password?: unknown };
-    if (typeof password !== 'string' || password.length < 6 || password.length > 128) {
-      res.status(400).json({ error: 'Password must be between 6 and 128 characters' });
-      return;
-    }
-    const now = new Date().toISOString();
-    writeAuthFile({
-      passwordHash: hashPassword(password),
-      createdAt: now,
-      updatedAt: now,
-    });
-    const token = signSessionToken();
-    res.json({ token, mode: 'claimed' });
-  });
-
-  app.post('/api/auth/login', (req, res) => {
-    const clientIp = req.ip || 'unknown';
-    if (isRateLimited(clientIp)) {
-      res.status(429).json({ error: 'Too many login attempts. Please wait a few minutes.' });
-      return;
-    }
-    const status = getAuthMode();
-    if (!status.configured) {
-      res.status(409).json({ error: 'Admin password is not configured yet' });
-      return;
-    }
-    const { password } = (req.body || {}) as { password?: unknown };
-    if (typeof password !== 'string' || !password) {
-      res.status(400).json({ error: 'Password is required' });
-      return;
-    }
-
-    let valid = false;
-    const envPass = process.env.ADMIN_PASSWORD?.trim();
-    if (envPass) {
-      valid = verifyEnvPassword(password, envPass);
-    } else {
-      const stored = readAuthFile();
-      valid = stored ? verifyScryptPassword(password, stored.passwordHash) : false;
-    }
-
-    if (!valid) {
-      res.status(401).json({ error: 'Incorrect password' });
-      return;
-    }
-
-    loginAttempts.delete(clientIp);
-    const token = signSessionToken();
-    res.json({ token, mode: status.mode });
-  });
-
-  app.post('/api/auth/change-password', requireAuth, (req, res) => {
-    const status = getAuthMode();
-    if (status.mode === 'env') {
-      res.status(403).json({
-        error: 'Password is managed via ADMIN_PASSWORD environment variable',
+  app.get('/api/auth/status', async (req, res) => {
+    try {
+      const token = extractBearer(req);
+      const decoded = await verifyGoogleBearerToken(token);
+      if (!decoded) {
+        res.json({
+          mode: 'google',
+          configured: Boolean(firebaseAdminAuth),
+          authenticated: false,
+          authorized: false,
+        });
+        return;
+      }
+      const check = isAuthorizedGoogleUser(decoded);
+      res.json({
+        mode: 'google',
+        configured: Boolean(firebaseAdminAuth),
+        authenticated: true,
+        verified: check.verified,
+        authorized: check.allowed,
+        email: check.email || undefined,
       });
-      return;
+    } catch {
+      res.status(500).json({ error: 'Unable to verify authentication status.' });
     }
-    const { currentPassword, newPassword } = (req.body || {}) as {
-      currentPassword?: unknown;
-      newPassword?: unknown;
-    };
-    if (
-      typeof currentPassword !== 'string' ||
-      typeof newPassword !== 'string' ||
-      newPassword.length < 6 ||
-      newPassword.length > 128
-    ) {
-      res.status(400).json({
-        error: 'New password must be between 6 and 128 characters',
-      });
-      return;
-    }
-    const stored = readAuthFile();
-    if (!stored || !verifyScryptPassword(currentPassword, stored.passwordHash)) {
-      res.status(401).json({ error: 'Current password is incorrect' });
-      return;
-    }
-    writeAuthFile({
-      passwordHash: hashPassword(newPassword),
-      createdAt: stored.createdAt,
-      updatedAt: new Date().toISOString(),
-    });
-    res.json({ ok: true });
   });
 
   app.get('/api/ledger', requireAuth, (_req, res) => {

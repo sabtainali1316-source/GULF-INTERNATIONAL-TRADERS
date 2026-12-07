@@ -1,35 +1,53 @@
 import { DECEMBER_2026_SEED } from '../data/december2026Seed';
+import { auth } from '../firebase';
 import { LedgerState, ProofAttachment } from '../types/ledger';
 import { migrateKarachiBillsInState } from '../utils/cashLedgerSync';
 
-export interface AuthStatus {
+export interface GoogleAuthAccessStatus {
+  mode: 'google';
   configured: boolean;
-  mode: 'env' | 'claimed' | 'unclaimed';
   authenticated: boolean;
+  verified?: boolean;
+  authorized: boolean;
+  email?: string;
 }
 
-// Keep session token strictly in JS memory (never localStorage/sessionStorage)
-let memoryToken: string | null = null;
 let onUnauthorizedHandler: (() => void) | null = null;
 
 export function setOnUnauthorized(handler: () => void): void {
   onUnauthorizedHandler = handler;
 }
 
-export function clearSessionToken(): void {
-  memoryToken = null;
-}
-
-export function hasSessionToken(): boolean {
-  return memoryToken !== null;
-}
-
-function getAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+async function getAuthHeaders(
+  extra?: Record<string, string>,
+  forceRefresh = false
+): Promise<Record<string, string>> {
   const headers: Record<string, string> = { ...(extra || {}) };
-  if (memoryToken) {
-    headers.Authorization = `Bearer ${memoryToken}`;
+  const user = auth.currentUser;
+  if (user) {
+    try {
+      const token = await user.getIdToken(forceRefresh);
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    } catch {
+      // Request proceeds without token and server returns 401
+    }
   }
   return headers;
+}
+
+async function fetchWithGoogleAuth(
+  input: string,
+  init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {}
+): Promise<Response> {
+  const headers = await getAuthHeaders(init.headers, false);
+  let res = await fetch(input, { ...init, headers });
+  if (res.status === 401 && auth.currentUser) {
+    const refreshedHeaders = await getAuthHeaders(init.headers, true);
+    res = await fetch(input, { ...init, headers: refreshedHeaders });
+  }
+  return res;
 }
 
 export function normalizeLedgerState(raw: LedgerState): LedgerState {
@@ -117,81 +135,26 @@ export function parseLedgerBackup(jsonText: string): LedgerState {
   return normalizeLedgerState(candidate as unknown as LedgerState);
 }
 
-export async function fetchAuthStatus(): Promise<AuthStatus> {
-  const res = await fetch('/api/auth/status', {
-    headers: getAuthHeaders(),
+export async function verifyServerGoogleAccess(): Promise<GoogleAuthAccessStatus> {
+  const res = await fetchWithGoogleAuth('/api/auth/status', {
     cache: 'no-store',
   });
   if (!res.ok) {
-    throw new Error('Unable to check authentication status');
+    throw new Error(await readErrorMessage(res, 'Unable to verify Google sign-in with server'));
   }
-  return (await res.json()) as AuthStatus;
-}
-
-export async function setupInitialPassword(password: string): Promise<AuthStatus> {
-  const res = await fetch('/api/auth/setup', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
-  });
-  const body = (await res.json()) as { token?: string; mode?: 'claimed'; error?: string };
-  if (!res.ok || !body.token) {
-    throw new Error(body.error || 'Failed to set initial password');
-  }
-  memoryToken = body.token;
-  return { configured: true, mode: body.mode || 'claimed', authenticated: true };
-}
-
-export async function loginWithPassword(password: string): Promise<AuthStatus> {
-  const res = await fetch('/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
-  });
-  const body = (await res.json()) as {
-    token?: string;
-    mode?: 'env' | 'claimed';
-    error?: string;
-  };
-  if (!res.ok || !body.token) {
-    throw new Error(body.error || 'Invalid password');
-  }
-  memoryToken = body.token;
-  return { configured: true, mode: body.mode || 'claimed', authenticated: true };
-}
-
-export async function changeAdminPassword(
-  currentPassword: string,
-  newPassword: string
-): Promise<void> {
-  const res = await fetch('/api/auth/change-password', {
-    method: 'POST',
-    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ currentPassword, newPassword }),
-  });
-  const body = (await res.json()) as { ok?: boolean; error?: string };
-  if (res.status === 401 && body.error === 'Authentication required') {
-    memoryToken = null;
-    onUnauthorizedHandler?.();
-    throw new Error('Session expired. Please log in again.');
-  }
-  if (!res.ok) {
-    throw new Error(body.error || 'Failed to update password');
-  }
+  return (await res.json()) as GoogleAuthAccessStatus;
 }
 
 export async function loadLedgerState(): Promise<LedgerState> {
-  const res = await fetch('/api/ledger', {
-    headers: getAuthHeaders(),
+  const res = await fetchWithGoogleAuth('/api/ledger', {
     cache: 'no-store',
   });
   if (res.status === 401) {
-    memoryToken = null;
     onUnauthorizedHandler?.();
     throw new Error('Authentication required');
   }
   if (!res.ok) {
-    throw new Error('Failed to load ledger from server');
+    throw new Error(await readErrorMessage(res, 'Failed to load ledger from server'));
   }
   const json = (await res.json()) as { data?: LedgerState | null };
   if (json.data && Array.isArray(json.data.parties)) {
@@ -242,20 +205,20 @@ export async function saveLedgerState(state: LedgerState): Promise<void> {
     updatedAt: new Date().toISOString(),
   };
   const body = JSON.stringify(payload);
-  const headers = getAuthHeaders({ 'Content-Type': 'application/json' });
+  const extraHeaders = { 'Content-Type': 'application/json' };
 
   let res: Response;
   try {
-    res = await fetch('/api/ledger', {
+    res = await fetchWithGoogleAuth('/api/ledger', {
       method: 'PUT',
-      headers,
+      headers: extraHeaders,
       body,
     });
   } catch {
     await new Promise((resolve) => window.setTimeout(resolve, 300));
-    res = await fetch('/api/ledger', {
+    res = await fetchWithGoogleAuth('/api/ledger', {
       method: 'POST',
-      headers,
+      headers: extraHeaders,
       body,
     });
   }
@@ -264,15 +227,14 @@ export async function saveLedgerState(state: LedgerState): Promise<void> {
     if (res.status !== 405) {
       await new Promise((resolve) => window.setTimeout(resolve, 300));
     }
-    res = await fetch('/api/ledger', {
+    res = await fetchWithGoogleAuth('/api/ledger', {
       method: 'POST',
-      headers,
+      headers: extraHeaders,
       body,
     });
   }
 
   if (res.status === 401) {
-    memoryToken = null;
     onUnauthorizedHandler?.();
     throw new Error('Authentication required');
   }
@@ -282,17 +244,15 @@ export async function saveLedgerState(state: LedgerState): Promise<void> {
 }
 
 export async function resetToDecemberSeed(): Promise<LedgerState> {
-  const res = await fetch('/api/ledger', {
+  const res = await fetchWithGoogleAuth('/api/ledger', {
     method: 'DELETE',
-    headers: getAuthHeaders(),
   });
   if (res.status === 401) {
-    memoryToken = null;
     onUnauthorizedHandler?.();
     throw new Error('Authentication required');
   }
   if (!res.ok) {
-    throw new Error('Failed to reset ledger on server');
+    throw new Error(await readErrorMessage(res, 'Failed to reset ledger on server'));
   }
   await saveLedgerState(DECEMBER_2026_SEED);
   return DECEMBER_2026_SEED;
@@ -300,7 +260,6 @@ export async function resetToDecemberSeed(): Promise<LedgerState> {
 
 function handleUnauthorizedIfNeeded(res: Response): void {
   if (res.status === 401) {
-    memoryToken = null;
     onUnauthorizedHandler?.();
     throw new Error('Authentication required');
   }
@@ -383,9 +342,9 @@ export async function uploadProofImage(file: File): Promise<ProofAttachment> {
   }
 
   const base64Data = await readBlobAsBase64(prepared.blob);
-  const res = await fetch('/api/proofs', {
+  const res = await fetchWithGoogleAuth('/api/proofs', {
     method: 'POST',
-    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       fileName: prepared.fileName,
       base64Data,
@@ -403,8 +362,7 @@ export async function uploadProofImage(file: File): Promise<ProofAttachment> {
 }
 
 export async function fetchProofBlobUrl(proofId: string): Promise<string> {
-  const res = await fetch(`/api/proofs/${encodeURIComponent(proofId)}`, {
-    headers: getAuthHeaders(),
+  const res = await fetchWithGoogleAuth(`/api/proofs/${encodeURIComponent(proofId)}`, {
     cache: 'no-store',
   });
   handleUnauthorizedIfNeeded(res);
@@ -416,9 +374,8 @@ export async function fetchProofBlobUrl(proofId: string): Promise<string> {
 }
 
 export async function deleteProofImage(proofId: string): Promise<void> {
-  const res = await fetch(`/api/proofs/${encodeURIComponent(proofId)}`, {
+  const res = await fetchWithGoogleAuth(`/api/proofs/${encodeURIComponent(proofId)}`, {
     method: 'DELETE',
-    headers: getAuthHeaders(),
   });
   handleUnauthorizedIfNeeded(res);
   if (!res.ok && res.status !== 404) {

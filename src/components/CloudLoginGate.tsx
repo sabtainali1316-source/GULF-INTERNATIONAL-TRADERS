@@ -1,86 +1,115 @@
 import React from 'react';
 import { User } from 'firebase/auth';
 import {
-  AlertTriangle,
   Cloud,
   Loader2,
   LogOut,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface CloudLoginGateProps {
   user: User | null;
   busy: boolean;
   syncing: boolean;
+  unauthorized: boolean;
   error: string | null;
   onSignIn: () => Promise<void>;
   onRetryRestore: () => Promise<void>;
   onSignOutCloud: () => Promise<void>;
-  onLockBack: () => void;
 }
+
+const GoogleMark: React.FC = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 shrink-0">
+    <path
+      fill="#EA4335"
+      d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.6 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z"
+    />
+    <path
+      fill="#34A853"
+      d="M3.3 7.3l3.2 2.3C7.4 7.7 9.5 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.6 2.2 12 2.2c-3.8 0-7.1 2.2-8.7 5.1z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M12 21.8c2.5 0 4.6-.8 6.2-2.3l-2.9-2.4c-.8.5-1.8.9-3.3.9-3.9 0-5.1-2.4-5.4-3.6l-3.2 2.5c1.6 3 4.9 4.9 8.6 4.9z"
+    />
+    <path
+      fill="#4285F4"
+      d="M21.4 12.2c0-.6-.1-1.1-.2-1.6H12v3.9h5.4c-.3 1.3-1.1 2.4-2.1 3.1l2.9 2.4c1.8-1.6 3.2-4.1 3.2-7.8z"
+    />
+  </svg>
+);
 
 export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
   user,
   busy,
   syncing,
+  unauthorized,
   error,
   onSignIn,
   onRetryRestore,
   onSignOutCloud,
-  onLockBack,
 }) => {
   const isUnverified = Boolean(user && !user.emailVerified);
-  const isVerifiedAwaitingSync = Boolean(user && user.emailVerified);
+  const isBlockedAccount = Boolean(user && (isUnverified || unauthorized));
+  const isVerifiedAwaitingSync = Boolean(user && user.emailVerified && !unauthorized);
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-slate-950 px-4 py-6 text-slate-100">
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl sm:p-8">
         <div className="flex items-center gap-3 border-b border-slate-800 pb-5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
+              isBlockedAccount
+                ? 'border-rose-500/30 bg-rose-500/10 text-rose-400'
+                : 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
+            }`}
+          >
             {isVerifiedAwaitingSync && syncing ? (
               <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
+            ) : isBlockedAccount ? (
+              <ShieldAlert className="h-5 w-5" />
             ) : (
-              <AlertTriangle className="h-5 w-5" />
+              <ShieldCheck className="h-5 w-5" />
             )}
           </div>
           <div className="min-w-0">
             <p className="truncate font-display text-base font-bold tracking-tight text-white">
               Gulf International Traders
             </p>
-            <p className="truncate text-xs text-slate-400">
-              Lahore Branch · Step 2 of 2
-            </p>
+            <p className="truncate text-xs text-slate-400">Lahore Branch</p>
           </div>
         </div>
 
         <div className="mt-6">
           <h1 className="font-display text-xl font-bold text-white">
             {isVerifiedAwaitingSync && syncing
-              ? 'Restoring Cloud Ledger...'
-              : isUnverified
-                ? 'Verified Account Required'
-                : 'Sign In to Cloud Save & Restore'}
+              ? 'Loading Your Ledger...'
+              : unauthorized
+                ? 'Account Not Authorized'
+                : isUnverified
+                  ? 'Verified Account Required'
+                  : 'Sign In to Business Ledger'}
           </h1>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
             {isVerifiedAwaitingSync && syncing
-              ? `Connecting to your saved cloud ledger as ${user?.email || 'your Google account'}. Please wait a moment.`
-              : isUnverified
-                ? 'This Google account email is not verified. Sign out and sign in with your verified business Google account to continue.'
-                : 'You must sign in to Cloud Save & Restore before accessing the ledger. The app will not move forward without Cloud Save connected.'}
+              ? `Signed in as ${user?.email || 'your Google account'}. Restoring your bills, balances, and cloud sync.`
+              : unauthorized
+                ? `${user?.email || 'This Google account'} does not have permission to open this ledger. Please sign in with the authorized business Google account.`
+                : isUnverified
+                  ? 'This Google account email is not verified. Sign out and sign in with your verified business Google account.'
+                  : 'Use your authorized Google account to unlock the ledger and sync bills, parties, stock, and receipts automatically.'}
           </p>
         </div>
 
-        {!(isVerifiedAwaitingSync && syncing) && (
-          <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-xs leading-relaxed text-amber-200">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-            <div>
-              <p className="font-semibold text-amber-100">Warning: Required to protect your data</p>
-              <p className="mt-0.5 text-[11px] text-amber-200/90">
-                Signing in loads your latest bills, parties, stock, and cash balances and ensures
-                every change saves automatically across devices and restarts.
-              </p>
-            </div>
+        {!user && (
+          <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-3 text-xs leading-relaxed text-slate-300">
+            <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <p className="text-[11px] text-slate-400">
+              Sign in once per browser—your device stays signed in and keeps your ledger saved in
+              the cloud automatically.
+            </p>
           </div>
         )}
 
@@ -96,27 +125,27 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
               type="button"
               disabled={busy}
               onClick={() => void onSignIn()}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Cloud className="h-4 w-4" />
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white">
+                  <GoogleMark />
+                </span>
               )}
-              <span>
-                {busy ? 'Connecting to Cloud...' : 'Sign In with Google to Continue'}
-              </span>
+              <span>{busy ? 'Signing in...' : 'Sign in with Google'}</span>
             </button>
           )}
 
-          {isUnverified && (
+          {isBlockedAccount && (
             <button
               type="button"
               disabled={busy}
               onClick={() => void onSignOutCloud()}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cloud className="h-4 w-4" />}
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
               <span>Switch Google Account</span>
             </button>
           )}
@@ -134,7 +163,7 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
                 ) : (
                   <RefreshCw className="h-4 w-4" />
                 )}
-                <span>Retry Cloud Restore</span>
+                <span>Retry Cloud Sync</span>
               </button>
               <button
                 type="button"
@@ -142,20 +171,11 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
                 onClick={() => void onSignOutCloud()}
                 className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-60"
               >
-                <span>Switch Google Account ({user?.email})</span>
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="truncate">Sign Out ({user?.email})</span>
               </button>
             </>
           )}
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onLockBack}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-60"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Back to Password Login</span>
-          </button>
         </div>
       </div>
     </div>
