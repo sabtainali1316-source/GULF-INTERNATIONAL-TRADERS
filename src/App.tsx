@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  Calculator,
   CalendarRange,
   Check,
   Cloud,
@@ -49,6 +50,7 @@ import { PrintPreviewModal } from './components/PrintPreviewModal';
 import { ProofViewerModal, ProofViewerTarget } from './components/ProofAttachmentControls';
 import { ResetAction, ResetLedgerModal } from './components/ResetLedgerModal';
 import { SalesRegisterView } from './components/SalesRegisterView';
+import { StockCalculatorView } from './components/StockCalculatorView';
 import { StockPurchasesView } from './components/StockPurchasesView';
 import { DECEMBER_2026_SEED } from './data/december2026Seed';
 import { formatCloudErrorMessage } from './firebase';
@@ -103,6 +105,7 @@ type NavTab =
   | 'sales'
   | 'parties'
   | 'stock'
+  | 'stock_calculator'
   | 'karachi'
   | 'expenses'
   | 'reports'
@@ -115,6 +118,7 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ classN
   { id: 'sales', label: 'Sales & Billing', icon: ShoppingBag },
   { id: 'parties', label: 'Parties & Debtors', icon: Users },
   { id: 'stock', label: 'Stock & Purchases', icon: Flower2 },
+  { id: 'stock_calculator', label: 'Stock Calculator', icon: Calculator },
   { id: 'karachi', label: 'Shipments to Karachi', icon: Truck },
   { id: 'expenses', label: 'Expenses', icon: ReceiptText },
   { id: 'reports', label: 'Daily Report & CSV', icon: FileSpreadsheet },
@@ -1737,6 +1741,16 @@ export default function App() {
                   'Opening stock updated'
                 )
               }
+              onPrintReport={openPrintReport}
+              registerPrintHandler={registerPrintHandler}
+            />
+          )}
+
+          {activeTab === 'stock_calculator' && (
+            <StockCalculatorView
+              state={state}
+              workingDate={workingDate}
+              onNotify={showToast}
               onPrintReport={openPrintReport}
               registerPrintHandler={registerPrintHandler}
             />

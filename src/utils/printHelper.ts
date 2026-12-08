@@ -2602,3 +2602,141 @@ export function downloadPrintableHtml(filename: string, html: string): void {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+export interface StockCalculatorCategoryReport {
+  title: string;
+  ledgerStock: number;
+  items: { name: string; quantity: number }[];
+}
+
+export function buildStockCalculatorReportHtml(
+  state: LedgerState,
+  options: {
+    reportDate: string;
+    unit: string;
+    notes: string;
+    inStockOnly: boolean;
+    categories: StockCalculatorCategoryReport[];
+  }
+): string {
+  const { reportDate, unit, notes, inStockOnly, categories } = options;
+  const safeUnit = escapeHtml(unit);
+
+  const catTotals = categories.map((cat) => {
+    const total = Math.round(cat.items.reduce((s, i) => s + (i.quantity || 0), 0) * 100) / 100;
+    const active = cat.items.filter((i) => i.quantity > 0).length;
+    return { ...cat, total, active };
+  });
+
+  const grandTotal =
+    Math.round(catTotals.reduce((s, c) => s + c.total, 0) * 100) / 100;
+  const grandLedger =
+    Math.round(catTotals.reduce((s, c) => s + c.ledgerStock, 0) * 100) / 100;
+
+  const kpiCards = [
+    ...catTotals.map(
+      (c) => `
+      <div class="kpi-card">
+        <div class="kpi-label">${escapeHtml(c.title)}</div>
+        <div class="kpi-value">${formatNumber(c.total)} ${safeUnit}</div>
+        <div class="meta-label">${c.active} active · Ledger: ${formatNumber(c.ledgerStock)}</div>
+      </div>`
+    ),
+    `
+    <div class="kpi-card">
+      <div class="kpi-label">Grand Total Stock</div>
+      <div class="kpi-value">${formatNumber(grandTotal)} ${safeUnit}</div>
+      <div class="meta-label">Ledger Ref: ${formatNumber(grandLedger)}</div>
+    </div>`,
+  ].join('');
+
+  const sectionTables = catTotals
+    .map((cat) => {
+      const rows = inStockOnly ? cat.items.filter((i) => i.quantity > 0) : cat.items;
+      const bodyRows =
+        rows.length === 0
+          ? `<tr><td colspan="4" class="empty">No ${escapeHtml(cat.title.toLowerCase())} counted (0 ${safeUnit}).</td></tr>`
+          : rows
+              .map((item, idx) => {
+                const share =
+                  cat.total > 0 ? `${Math.round((item.quantity / cat.total) * 100)}%` : '—';
+                return `
+                  <tr>
+                    <td class="num">${idx + 1}</td>
+                    <td>${escapeHtml(item.name)}</td>
+                    <td class="num">${formatNumber(item.quantity)}</td>
+                    <td class="num">${share}</td>
+                  </tr>`;
+              })
+              .join('');
+
+      const diff = Math.round((cat.total - cat.ledgerStock) * 100) / 100;
+      const diffText =
+        cat.total === 0
+          ? '—'
+          : diff === 0
+            ? 'Matched'
+            : `${diff > 0 ? '+' : ''}${formatNumber(diff)}`;
+
+      return `
+        <h2>${escapeHtml(cat.title)} (${formatNumber(cat.total)} ${safeUnit})</h2>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:42px;" class="num">#</th>
+              <th>Color / Variety</th>
+              <th style="width:120px;" class="num">Qty (${safeUnit})</th>
+              <th style="width:80px;" class="num">Share</th>
+            </tr>
+          </thead>
+          <tbody>${bodyRows}</tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2">${escapeHtml(cat.title)} Subtotal (Ledger Ref: ${formatNumber(cat.ledgerStock)} · Variance: ${diffText})</td>
+              <td class="num">${formatNumber(cat.total)}</td>
+              <td class="num">${cat.total > 0 ? '100%' : '—'}</td>
+            </tr>
+          </tfoot>
+        </table>`;
+    })
+    .join('');
+
+  const notesBlock = notes.trim()
+    ? `<div style="margin-top:12px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;"><strong>Notes:</strong> ${escapeHtml(notes.trim())}</div>`
+    : '';
+
+  const body = `
+    <div class="kpi-grid">${kpiCards}</div>
+    ${sectionTables}
+    <div class="summary-box">
+      ${catTotals
+        .map(
+          (c) => `
+          <div class="summary-row">
+            <span>${escapeHtml(c.title)}</span>
+            <span class="num">${formatNumber(c.total)} ${safeUnit}</span>
+          </div>`
+        )
+        .join('')}
+      <div class="summary-row total">
+        <span>Grand Total</span>
+        <span class="num">${formatNumber(grandTotal)} ${safeUnit}</span>
+      </div>
+    </div>
+    ${notesBlock}
+    <div class="footer-sign">
+      <div class="sign-line">Counted By</div>
+      <div class="sign-line">Verified By</div>
+    </div>
+  `;
+
+  return wrapPrintableDocument(
+    state,
+    `Stock Report - ${formatDisplayDate(reportDate)}`,
+    'Flower Stock Report (Stock Calculator)',
+    'Report Date',
+    `${formatDisplayDate(reportDate)} · ${unit}`,
+    body
+  );
+}
+

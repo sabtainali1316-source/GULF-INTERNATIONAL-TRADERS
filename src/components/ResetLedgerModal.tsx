@@ -9,6 +9,7 @@ export type ResetTabId =
   | 'sales'
   | 'parties'
   | 'stock'
+  | 'stock_calculator'
   | 'karachi'
   | 'expenses'
   | 'reports'
@@ -48,7 +49,10 @@ export const ResetLedgerModal: React.FC<ResetLedgerModalProps> = ({
   onExecute,
 }) => {
   const hasPageOption =
-    activeTab !== 'overview' && activeTab !== 'monthly' && activeTab !== 'print';
+    activeTab !== 'overview' &&
+    activeTab !== 'stock_calculator' &&
+    activeTab !== 'monthly' &&
+    activeTab !== 'print';
   const [selected, setSelected] = useState<OptionKey>(hasPageOption ? 'page' : 'all');
 
   // Sub-options
