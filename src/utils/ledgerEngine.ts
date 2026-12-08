@@ -3,6 +3,7 @@ import {
   DepositChannel,
   DepositEntry,
   DepositMode,
+  FlowerVariety,
   KarachiShipment,
   LedgerState,
   PartyComputedBalance,
@@ -10,6 +11,10 @@ import {
   SaleLineItem,
   SaleRecord,
   StockRow,
+  WastageAction,
+  WastageCategory,
+  WastageEntry,
+  WastageStage,
 } from '../types/ledger';
 import {
   SYNC_SUMMARY_VARIETY_ID,
@@ -1750,4 +1755,145 @@ export function generateMonthlyReportCsv(state: LedgerState, monthKey: string): 
 
   return lines.map((row) => row.map(escapeCsvCell).join(',')).join('\n');
 }
+
+/* ==================== WASTAGE CONSTANTS & HELPERS ==================== */
+export const WASTAGE_CATEGORIES: WastageCategory[] = [
+  'Transit Damage',
+  'Chiller / Cold Burn',
+  'Wilted / Expired',
+  'Mold / Botrytis',
+  'Broken Stems / Heads',
+  'Handling / Packing',
+  'Customer Return',
+  'Shortage / Unusable',
+  'Other',
+];
+
+export const WASTAGE_STAGES: WastageStage[] = [
+  'On Arrival (AWB)',
+  'Chiller Storage',
+  'Sorting / Grading',
+  'Sales Counter',
+  'Customer Return',
+  'Karachi Dispatch',
+];
+
+export const WASTAGE_ACTIONS: WastageAction[] = [
+  'Discarded',
+  'Supplier Claim',
+  'Composted / Donated',
+  'Re-trimmed (Partial)',
+  'Pending Inspection',
+];
+
+export const WASTAGE_COLOR_SUGGESTIONS: string[] = [
+  'Red',
+  'White',
+  'Baby Pink',
+  'Hot Pink',
+  'Peach',
+  'Orange',
+  'Yellow',
+  'Lavender',
+  'Cream',
+  'Coral',
+  'Burgundy',
+  'Bi-Color',
+  'Blue',
+  'Green',
+  'Mix',
+];
+
+export interface WastageFilterOptions {
+  dateFilter?: string;
+  varietyFilter?: string;
+  categoryFilter?: string;
+  stageFilter?: string;
+  actionFilter?: string;
+  searchQuery?: string;
+}
+
+export function getSuggestedWastageUnitCost(state: LedgerState, varietyId: string): number {
+  const sortedPurchases = state.purchases
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date));
+  for (const purchase of sortedPurchases) {
+    const line = purchase.lines.find((l) => l.varietyId === varietyId && l.costPerUnit > 0);
+    if (line) return Math.round(toFiniteNumber(line.costPerUnit));
+  }
+  const variety = state.varieties.find((v) => v.id === varietyId);
+  return variety ? Math.round(toFiniteNumber(variety.defaultRate)) : 0;
+}
+
+export function getWastageUnitCostInfo(
+  entry: WastageEntry,
+  varietyMap: Map<string, FlowerVariety>
+): { rate: number; isEstimated: boolean } {
+  if (typeof entry.unitCost === 'number' && Number.isFinite(entry.unitCost) && entry.unitCost >= 0) {
+    return { rate: entry.unitCost, isEstimated: false };
+  }
+  const fallback = varietyMap.get(entry.varietyId)?.defaultRate ?? 0;
+  return { rate: toFiniteNumber(fallback), isEstimated: true };
+}
+
+export function getWastageLossValue(
+  entry: WastageEntry,
+  varietyMap: Map<string, FlowerVariety>
+): number {
+  const { rate } = getWastageUnitCostInfo(entry, varietyMap);
+  return Math.max(0, toFiniteNumber(entry.units) * rate);
+}
+
+export function isWastageClaimAction(action?: WastageAction): boolean {
+  return action === 'Supplier Claim' || action === 'Pending Inspection';
+}
+
+export function filterWastageEntries(
+  entries: WastageEntry[],
+  varietyMap: Map<string, FlowerVariety>,
+  filters: WastageFilterOptions = {}
+): WastageEntry[] {
+  const dateFilter = filters.dateFilter && filters.dateFilter !== 'ALL' ? filters.dateFilter : null;
+  const varietyFilter =
+    filters.varietyFilter && filters.varietyFilter !== 'ALL' ? filters.varietyFilter : null;
+  const categoryFilter =
+    filters.categoryFilter && filters.categoryFilter !== 'ALL' ? filters.categoryFilter : null;
+  const stageFilter =
+    filters.stageFilter && filters.stageFilter !== 'ALL' ? filters.stageFilter : null;
+  const actionFilter =
+    filters.actionFilter && filters.actionFilter !== 'ALL' ? filters.actionFilter : null;
+  const q = (filters.searchQuery || '').trim().toLowerCase();
+
+  return entries
+    .filter((w) => {
+      if (dateFilter && w.date !== dateFilter) return false;
+      if (varietyFilter && w.varietyId !== varietyFilter) return false;
+      if (categoryFilter && (w.category || 'Other') !== categoryFilter) return false;
+      if (stageFilter && (w.stage || 'Chiller Storage') !== stageFilter) return false;
+      if (actionFilter && (w.actionTaken || 'Discarded') !== actionFilter) return false;
+      if (q) {
+        const varietyName = varietyMap.get(w.varietyId)?.name || w.varietyId;
+        const haystack = [
+          w.date,
+          varietyName,
+          w.color,
+          w.category,
+          w.stage,
+          w.supplierOrAwb,
+          w.actionTaken,
+          w.reportedBy,
+          w.reason,
+          w.notes,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    })
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+}
+
 

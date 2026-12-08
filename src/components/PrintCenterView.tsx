@@ -26,6 +26,7 @@ import {
   getKarachiTodayIso,
   getSaleGrossTotal,
   getServiceVarietyIds,
+  getWastageLossValue,
 } from '../utils/ledgerEngine';
 import {
   buildCashLedgerReportHtml,
@@ -41,6 +42,7 @@ import {
   buildPartyStatementHtml,
   buildSalesRegisterReportHtml,
   buildStockPurchasesReportHtml,
+  buildWastageLogReportHtml,
   downloadPrintableHtml,
   PrintDocument,
   PrintPacketSectionId,
@@ -61,6 +63,7 @@ const CORE_SECTIONS: PrintPacketSectionId[] = [
   'sales',
   'parties',
   'stock',
+  'wastage',
   'karachi',
   'expenses',
   'daily',
@@ -213,6 +216,16 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
       scopeMode === 'day' ? p.date === reportDate : true
     );
 
+    const varietyMap = new Map(state.varieties.map((v) => [v.id, v]));
+    const scopedWastage = state.wastage.filter((w) =>
+      scopeMode === 'day' ? w.date === reportDate : true
+    );
+    const wastageStems = scopedWastage.reduce((sum, w) => sum + w.units, 0);
+    const wastageLossValue = scopedWastage.reduce(
+      (sum, w) => sum + getWastageLossValue(w, varietyMap),
+      0
+    );
+
     const scopedKarachi = (state.karachiShipments || []).filter((k) =>
       scopeMode === 'day' ? k.date === reportDate : true
     );
@@ -245,6 +258,9 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
       closingStems,
       soldStems,
       purchasesCount: scopedPurchases.length,
+      wastageCount: scopedWastage.length,
+      wastageStems,
+      wastageLossValue,
       karachiCount: scopedKarachi.length,
       karachiStems,
       expensesCount: scopedExpenses.length,
@@ -267,6 +283,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
       'sales',
       'parties',
       'stock',
+      'wastage',
       'karachi',
       'expenses',
       'daily',
@@ -450,6 +467,14 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           html: buildStockPurchasesReportHtml(state, { dateFilter }),
         };
         break;
+      case 'wastage':
+        doc = {
+          title: `Wastage & Damage Log — ${scopeMode === 'day' ? formatDisplayDate(reportDate) : 'All Dates'}`,
+          subtitle: `${state.config.companyName} · ${state.config.branchName}`,
+          filename: `gulf-wastage-log-${scopeSuffix}.html`,
+          html: buildWastageLogReportHtml(state, { dateFilter }),
+        };
+        break;
       case 'karachi':
         doc = {
           title: `Shipments to Karachi — ${scopeMode === 'day' ? formatDisplayDate(reportDate) : 'All Dates'}`,
@@ -583,8 +608,17 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
       figureSecondary: `${formatNumber(metrics.soldStems)} sold · ${formatNumber(metrics.purchasesCount)} AWBs`,
     },
     {
-      id: 'karachi',
+      id: 'wastage',
       index: '06',
+      title: 'Wastage & Damage Log',
+      description: 'Detailed damaged stems register, loss value, breakdown & claims',
+      scopeText: scopeMode === 'day' ? formatDisplayDate(reportDate) : 'All dates',
+      figurePrimary: `${formatNumber(metrics.wastageStems)} stems`,
+      figureSecondary: `PKR ${formatPKR(metrics.wastageLossValue)} · ${formatNumber(metrics.wastageCount)} entries`,
+    },
+    {
+      id: 'karachi',
+      index: '07',
       title: 'Shipments to Karachi',
       description: 'Lahore to Karachi outbound stock dispatch register',
       scopeText: scopeMode === 'day' ? formatDisplayDate(reportDate) : 'All dates',
@@ -593,7 +627,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
     },
     {
       id: 'expenses',
-      index: '07',
+      index: '08',
       title: 'Expenses Register',
       description: 'Recorded expense vouchers & category-wise totals',
       scopeText: scopeMode === 'day' ? formatDisplayDate(reportDate) : 'All dates',
@@ -602,7 +636,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
     },
     {
       id: 'daily',
-      index: '08',
+      index: '09',
       title: 'Daily Business Report',
       description: 'Debit buyers, cash buyers, stock reconciliation & deposits',
       scopeText: formatDisplayDate(reportDate),
@@ -612,7 +646,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
     },
     {
       id: 'monthly',
-      index: '09',
+      index: '10',
       title: 'Monthly Sales & Stock Report',
       description: 'Day-by-day movement, variety sales, party recovery & stock',
       scopeText: formatMonthLabel(reportMonth),
@@ -634,7 +668,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
   }[] = [
     {
       id: 'partyStatements',
-      index: '10',
+      index: '11',
       title: 'Individual Party Statements',
       description: 'Separate ledger statement page for every active credit party',
       scopeText: partiesFilter === 'WITH_BALANCE' ? 'Non-zero only' : 'Active accounts',
@@ -644,7 +678,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
     },
     {
       id: 'dayInvoices',
-      index: '11',
+      index: '12',
       title: 'Individual Sale Invoices',
       description: 'Separate printed invoice page for each sale bill in scope',
       scopeText: scopeMode === 'day' ? formatDisplayDate(reportDate) : 'All dates',

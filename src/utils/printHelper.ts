@@ -5,12 +5,14 @@ import {
   PartyComputedBalance,
   PartyType,
   SaleRecord,
+  WastageEntry,
 } from '../types/ledger';
 import {
   computeDailyCashLedger,
   computeMonthlyReport,
   computePartyBalances,
   computeStockReconciliation,
+  filterWastageEntries,
   formatDisplayDate,
   formatMonthLabel,
   formatNumber,
@@ -22,6 +24,10 @@ import {
   getSaleGrossTotal,
   getSaleStemsTotal,
   getServiceVarietyIds,
+  getWastageLossValue,
+  getWastageUnitCostInfo,
+  isWastageClaimAction,
+  WastageFilterOptions,
 } from './ledgerEngine';
 
 export interface PrintDocument {
@@ -164,9 +170,22 @@ const PRINT_STYLES = `
     padding-top: 4px;
     text-align: center;
   }
+  .kpi-sub { margin-top: 2px; font-size: 9.5px; color: #64748b; }
+  .split-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
+  .footer-sign-3 {
+    margin-top: 32px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+    font-size: 10.5px;
+    color: #475569;
+    page-break-inside: avoid;
+  }
+  .footer-sign-3 .sign-line { width: 100%; }
   @media print {
     body { padding: 0; }
     .toolbar { display: none !important; }
+    .split-grid { page-break-inside: avoid; }
   }
 `;
 
@@ -1226,8 +1245,12 @@ export function buildStockPurchasesReportHtml(
     <thead>
       <tr>
         <th>Date</th>
-        <th>Variety</th>
+        <th>Variety / Color</th>
+        <th>Category / Stage</th>
+        <th>Supplier / AWB</th>
+        <th>Action</th>
         <th class="num">Stems Lost</th>
+        <th class="num">Est. Loss (PKR)</th>
         <th>Reason / Notes</th>
       </tr>
     </thead>
@@ -1235,18 +1258,55 @@ export function buildStockPurchasesReportHtml(
       ${
         wastageSorted.length > 0
           ? wastageSorted
-              .map(
-                (w) => `<tr>
+              .map((w) => {
+                const vName = varietyMap.get(w.varietyId)?.name || w.varietyId;
+                const { rate, isEstimated } = getWastageUnitCostInfo(w, varietyMap);
+                const lossVal = getWastageLossValue(w, varietyMap);
+                const noteLine = w.notes
+                  ? `<div style="color:#475569;font-size:10px;margin-top:2px">${escapeHtml(w.notes)}</div>`
+                  : '';
+                const byLine = w.reportedBy
+                  ? `<div style="color:#64748b;font-size:9.5px">By: ${escapeHtml(w.reportedBy)}</div>`
+                  : '';
+                return `<tr>
         <td style="white-space:nowrap">${escapeHtml(formatDisplayDate(w.date))}</td>
-        <td>${escapeHtml(varietyMap.get(w.varietyId)?.name || w.varietyId)}</td>
+        <td><strong>${escapeHtml(vName)}</strong>${
+          w.color
+            ? `<div style="color:#475569;font-size:10px">${escapeHtml(w.color)}</div>`
+            : ''
+        }</td>
+        <td>${escapeHtml(w.category || 'Other')}${
+          w.stage
+            ? `<div style="color:#64748b;font-size:10px">${escapeHtml(w.stage)}</div>`
+            : ''
+        }</td>
+        <td>${escapeHtml(w.supplierOrAwb || '—')}</td>
+        <td>${escapeHtml(w.actionTaken || 'Discarded')}${byLine}</td>
         <td class="num">${escapeHtml(formatNumber(w.units))}</td>
-        <td>${escapeHtml(w.reason)}</td>
-      </tr>`
-              )
+        <td class="num">${escapeHtml(formatPKR(lossVal))}<div style="color:#64748b;font-size:9.5px">${isEstimated ? 'Est. ' : ''}@${escapeHtml(formatPKR(rate))}</div></td>
+        <td>${escapeHtml(w.reason)}${noteLine}</td>
+      </tr>`;
+              })
               .join('')
-          : '<tr><td colspan="4" class="empty">No wastage recorded for this selection</td></tr>'
+          : '<tr><td colspan="8" class="empty">No wastage recorded for this selection</td></tr>'
       }
     </tbody>
+    ${
+      wastageSorted.length > 0
+        ? `<tfoot>
+      <tr>
+        <td colspan="5">TOTAL WASTAGE (${wastageSorted.length} ${wastageSorted.length === 1 ? 'entry' : 'entries'})</td>
+        <td class="num">${escapeHtml(
+          formatNumber(wastageSorted.reduce((s, w) => s + w.units, 0))
+        )}</td>
+        <td class="num">${escapeHtml(
+          formatPKR(wastageSorted.reduce((s, w) => s + getWastageLossValue(w, varietyMap), 0))
+        )}</td>
+        <td></td>
+      </tr>
+    </tfoot>`
+        : ''
+    }
   </table>`;
 
   return wrapPrintableDocument(
@@ -1257,6 +1317,407 @@ export function buildStockPurchasesReportHtml(
     scopeLabel,
     body
   );
+}
+
+/* ==================== 5B. STANDALONE WASTAGE & DAMAGE LOG REPORT ==================== */
+export function buildWastageLogReportHtml(
+  state: LedgerState,
+  options: WastageFilterOptions = {}
+): string {
+  const varietyMap = new Map(state.varieties.map((v) => [v.id, v]));
+  const dateFilter = options.dateFilter && options.dateFilter !== 'ALL' ? options.dateFilter : 'ALL';
+  const filtered = filterWastageEntries(state.wastage, varietyMap, options);
+
+  const stockRows = computeStockReconciliation(
+    state,
+    dateFilter === 'ALL' ? undefined : dateFilter
+  );
+  const totalAvailableStock = stockRows.reduce((acc, r) => acc + Math.max(0, r.totalAvailable), 0);
+
+  const totalStems = filtered.reduce((acc, w) => acc + w.units, 0);
+  const totalLoss = filtered.reduce((acc, w) => acc + getWastageLossValue(w, varietyMap), 0);
+  const claimRows = filtered.filter((w) => isWastageClaimAction(w.actionTaken));
+  const claimStems = claimRows.reduce((acc, w) => acc + w.units, 0);
+  const claimLoss = claimRows.reduce((acc, w) => acc + getWastageLossValue(w, varietyMap), 0);
+  const pctOfStock =
+    totalAvailableStock > 0 ? ((totalStems / totalAvailableStock) * 100).toFixed(2) : '0.00';
+
+  const byVarietyMap = new Map<
+    string,
+    { label: string; count: number; stems: number; loss: number }
+  >();
+  const byCategoryMap = new Map<
+    string,
+    { label: string; count: number; stems: number; loss: number }
+  >();
+
+  for (const w of filtered) {
+    const vLabel = varietyMap.get(w.varietyId)?.name || w.varietyId;
+    const loss = getWastageLossValue(w, varietyMap);
+    const prevV = byVarietyMap.get(w.varietyId) || { label: vLabel, count: 0, stems: 0, loss: 0 };
+    prevV.count += 1;
+    prevV.stems += w.units;
+    prevV.loss += loss;
+    byVarietyMap.set(w.varietyId, prevV);
+
+    const catLabel = w.category || 'Other';
+    const prevC = byCategoryMap.get(catLabel) || { label: catLabel, count: 0, stems: 0, loss: 0 };
+    prevC.count += 1;
+    prevC.stems += w.units;
+    prevC.loss += loss;
+    byCategoryMap.set(catLabel, prevC);
+  }
+
+  const byVariety = Array.from(byVarietyMap.values()).sort((a, b) => b.stems - a.stems);
+  const byCategory = Array.from(byCategoryMap.values()).sort((a, b) => b.stems - a.stems);
+
+  const activeFilters: string[] = [];
+  if (dateFilter !== 'ALL') activeFilters.push(`Date: ${formatDisplayDate(dateFilter)}`);
+  if (options.varietyFilter && options.varietyFilter !== 'ALL') {
+    activeFilters.push(
+      `Variety: ${varietyMap.get(options.varietyFilter)?.name || options.varietyFilter}`
+    );
+  }
+  if (options.categoryFilter && options.categoryFilter !== 'ALL') {
+    activeFilters.push(`Category: ${options.categoryFilter}`);
+  }
+  if (options.stageFilter && options.stageFilter !== 'ALL') {
+    activeFilters.push(`Stage: ${options.stageFilter}`);
+  }
+  if (options.actionFilter && options.actionFilter !== 'ALL') {
+    activeFilters.push(`Action: ${options.actionFilter}`);
+  }
+  if (options.searchQuery?.trim()) {
+    activeFilters.push(`Search: "${options.searchQuery.trim()}"`);
+  }
+
+  const scopeLabel =
+    dateFilter === 'ALL' ? 'Cumulative (All Dates)' : formatDisplayDate(dateFilter);
+  const printedOn = new Date().toLocaleDateString('en-PK', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+
+  const filterBarHtml =
+    activeFilters.length > 0
+      ? `<div style="margin:-8px 0 12px 0;padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:10.5px;color:#334155;">
+          <strong>Active Filters:</strong> ${escapeHtml(activeFilters.join(' · '))}
+        </div>`
+      : '';
+
+  const varietyRowsHtml =
+    byVariety.length > 0
+      ? byVariety
+          .map((row) => {
+            const share = totalStems > 0 ? ((row.stems / totalStems) * 100).toFixed(1) : '0.0';
+            return `<tr>
+              <td>${escapeHtml(row.label)}</td>
+              <td class="num">${escapeHtml(formatNumber(row.count))}</td>
+              <td class="num">${escapeHtml(formatNumber(row.stems))}</td>
+              <td class="num">${escapeHtml(share)}%</td>
+              <td class="num">${escapeHtml(formatPKR(row.loss))}</td>
+            </tr>`;
+          })
+          .join('')
+      : '<tr><td colspan="5" class="empty">No entries</td></tr>';
+
+  const categoryRowsHtml =
+    byCategory.length > 0
+      ? byCategory
+          .map((row) => {
+            const share = totalStems > 0 ? ((row.stems / totalStems) * 100).toFixed(1) : '0.0';
+            return `<tr>
+              <td>${escapeHtml(row.label)}</td>
+              <td class="num">${escapeHtml(formatNumber(row.count))}</td>
+              <td class="num">${escapeHtml(formatNumber(row.stems))}</td>
+              <td class="num">${escapeHtml(share)}%</td>
+              <td class="num">${escapeHtml(formatPKR(row.loss))}</td>
+            </tr>`;
+          })
+          .join('')
+      : '<tr><td colspan="5" class="empty">No entries</td></tr>';
+
+  const registerRowsHtml =
+    filtered.length > 0
+      ? filtered
+          .map((w, idx) => {
+            const vName = varietyMap.get(w.varietyId)?.name || w.varietyId;
+            const { rate, isEstimated } = getWastageUnitCostInfo(w, varietyMap);
+            const lossVal = getWastageLossValue(w, varietyMap);
+            return `<tr>
+              <td class="num" style="color:#64748b">${idx + 1}</td>
+              <td style="white-space:nowrap">${escapeHtml(formatDisplayDate(w.date))}</td>
+              <td><strong>${escapeHtml(vName)}</strong>${
+                w.color
+                  ? `<div style="color:#475569;font-size:10px">${escapeHtml(w.color)}</div>`
+                  : ''
+              }</td>
+              <td>${escapeHtml(w.category || 'Other')}<div style="color:#64748b;font-size:9.5px">${escapeHtml(w.stage || 'Chiller Storage')}</div></td>
+              <td>${escapeHtml(w.supplierOrAwb || '—')}</td>
+              <td class="num"><strong>${escapeHtml(formatNumber(w.units))}</strong></td>
+              <td class="num">${escapeHtml(formatPKR(rate))}${
+                isEstimated ? '<div style="color:#64748b;font-size:9px">Est.</div>' : ''
+              }</td>
+              <td class="num">${escapeHtml(formatPKR(lossVal))}</td>
+              <td>${escapeHtml(w.actionTaken || 'Discarded')}${
+                w.reportedBy
+                  ? `<div style="color:#64748b;font-size:9.5px">By: ${escapeHtml(w.reportedBy)}</div>`
+                  : ''
+              }</td>
+              <td>${escapeHtml(w.reason)}${
+                w.notes
+                  ? `<div style="color:#475569;font-size:9.5px;margin-top:2px">${escapeHtml(w.notes)}</div>`
+                  : ''
+              }</td>
+              <td style="text-align:center;font-size:10px">${w.proof ? 'Yes' : '—'}</td>
+            </tr>`;
+          })
+          .join('')
+      : '<tr><td colspan="11" class="empty">No wastage entries match this selection</td></tr>';
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Wastage &amp; Damage Log Report</title>
+  <style>${PRINT_STYLES}
+    .split-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
+    @media print { .split-grid { page-break-inside: avoid; } }
+    .kpi-sub { margin-top: 2px; font-size: 9.5px; color: #64748b; }
+    .footer-sign-3 { margin-top: 32px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; font-size: 10.5px; color: #475569; page-break-inside: avoid; }
+    .footer-sign-3 .sign-line { width: 100%; }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button class="btn" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+  <div class="header">
+    <div>
+      <div class="brand">${escapeHtml(state.config.companyName)} · ${escapeHtml(state.config.branchName)}</div>
+      <h1>Flower Wastage &amp; Damage Log Report</h1>
+    </div>
+    <div class="meta-right">
+      <div class="meta-label">Scope · Printed ${escapeHtml(printedOn)}</div>
+      <div class="meta-val">${escapeHtml(scopeLabel)}</div>
+    </div>
+  </div>
+  ${filterBarHtml}
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Total Stems Lost</div>
+      <div class="kpi-value">${escapeHtml(formatNumber(totalStems))} stems</div>
+      <div class="kpi-sub">${escapeHtml(pctOfStock)}% of ${escapeHtml(formatNumber(totalAvailableStock))} total stock</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Entries Logged</div>
+      <div class="kpi-value">${escapeHtml(formatNumber(filtered.length))}</div>
+      <div class="kpi-sub">${escapeHtml(formatNumber(filtered.filter((w) => Boolean(w.proof)).length))} with photo proof</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Est. Loss Value</div>
+      <div class="kpi-value">PKR ${escapeHtml(formatPKR(totalLoss))}</div>
+      <div class="kpi-sub">At recorded or default rate</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Supplier Claims</div>
+      <div class="kpi-value">${escapeHtml(formatNumber(claimStems))} stems</div>
+      <div class="kpi-sub">PKR ${escapeHtml(formatPKR(claimLoss))} (${escapeHtml(formatNumber(claimRows.length))} ${claimRows.length === 1 ? 'case' : 'cases'})</div>
+    </div>
+  </div>
+
+  <div class="split-grid">
+    <div>
+      <h2>1. Breakdown by Variety</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Variety</th>
+            <th class="num">Entries</th>
+            <th class="num">Stems</th>
+            <th class="num">Share</th>
+            <th class="num">Loss (PKR)</th>
+          </tr>
+        </thead>
+        <tbody>${varietyRowsHtml}</tbody>
+      </table>
+    </div>
+    <div>
+      <h2>2. Breakdown by Damage Category</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th class="num">Entries</th>
+            <th class="num">Stems</th>
+            <th class="num">Share</th>
+            <th class="num">Loss (PKR)</th>
+          </tr>
+        </thead>
+        <tbody>${categoryRowsHtml}</tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2>3. Detailed Wastage &amp; Damage Register (${filtered.length})</h2>
+  <table style="font-size:10.5px;">
+    <thead>
+      <tr>
+        <th class="num">#</th>
+        <th>Date</th>
+        <th>Variety / Color</th>
+        <th>Category / Stage</th>
+        <th>Supplier / AWB</th>
+        <th class="num">Stems</th>
+        <th class="num">Cost/Stem</th>
+        <th class="num">Loss (PKR)</th>
+        <th>Action / By</th>
+        <th>Reason &amp; Notes</th>
+        <th style="text-align:center">Photo</th>
+      </tr>
+    </thead>
+    <tbody>${registerRowsHtml}</tbody>
+    ${
+      filtered.length > 0
+        ? `<tfoot>
+      <tr>
+        <td colspan="5">TOTAL (${escapeHtml(formatNumber(filtered.length))} ${filtered.length === 1 ? 'entry' : 'entries'})</td>
+        <td class="num">${escapeHtml(formatNumber(totalStems))}</td>
+        <td></td>
+        <td class="num">${escapeHtml(formatPKR(totalLoss))}</td>
+        <td colspan="3"></td>
+      </tr>
+    </tfoot>`
+        : ''
+    }
+  </table>
+
+  <div class="footer-sign-3">
+    <div class="sign-line">Reported By</div>
+    <div class="sign-line">Store / Chiller Incharge</div>
+    <div class="sign-line">Approved By Manager</div>
+  </div>
+</body>
+</html>`;
+}
+
+/* ==================== 5C. SINGLE-ENTRY WASTAGE CLAIM VOUCHER ==================== */
+export function buildWastageVoucherHtml(state: LedgerState, entry: WastageEntry): string {
+  const varietyMap = new Map(state.varieties.map((v) => [v.id, v]));
+  const varietyName = varietyMap.get(entry.varietyId)?.name || entry.varietyId;
+  const { rate, isEstimated } = getWastageUnitCostInfo(entry, varietyMap);
+  const totalLoss = getWastageLossValue(entry, varietyMap);
+  const voucherRef = `WV-${entry.date.replace(/-/g, '')}-${entry.id.slice(-5).toUpperCase()}`;
+  const isClaim = isWastageClaimAction(entry.actionTaken);
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Wastage Voucher ${escapeHtml(voucherRef)}</title>
+  <style>${PRINT_STYLES}
+    .voucher-box { border: 1.5px solid #0f172a; border-radius: 8px; padding: 18px 20px; max-width: 760px; margin: 0 auto; }
+    .voucher-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin: 14px 0; }
+    .v-field { border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
+    .v-label { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; }
+    .v-val { margin-top: 2px; font-size: 12.5px; font-weight: 600; color: #0f172a; }
+    .notes-box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; background: #f8fafc; min-height: 54px; margin-top: 8px; white-space: pre-wrap; }
+    .footer-sign-3 { margin-top: 40px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; font-size: 10.5px; color: #475569; page-break-inside: avoid; }
+    .footer-sign-3 .sign-line { width: 100%; }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button class="btn" onclick="window.print()">Print / Save Voucher PDF</button>
+  </div>
+  <div class="voucher-box">
+    <div class="header">
+      <div>
+        <div class="brand">${escapeHtml(state.config.companyName)} · ${escapeHtml(state.config.branchName)}</div>
+        <h1>${isClaim ? 'Supplier Damage / Claim Voucher' : 'Flower Wastage & Damage Voucher'}</h1>
+      </div>
+      <div class="meta-right">
+        <div class="meta-label">Voucher Ref</div>
+        <div class="meta-val mono-left">${escapeHtml(voucherRef)}</div>
+      </div>
+    </div>
+
+    <div class="voucher-grid">
+      <div class="v-field">
+        <div class="v-label">Date Recorded</div>
+        <div class="v-val">${escapeHtml(formatDisplayDate(entry.date))}</div>
+      </div>
+      <div class="v-field">
+        <div class="v-label">Supplier / AWB Reference</div>
+        <div class="v-val">${escapeHtml(entry.supplierOrAwb || 'Not specified')}</div>
+      </div>
+      <div class="v-field">
+        <div class="v-label">Damage Category</div>
+        <div class="v-val">${escapeHtml(entry.category || 'Other')}</div>
+      </div>
+      <div class="v-field">
+        <div class="v-label">Stage / Location Found</div>
+        <div class="v-val">${escapeHtml(entry.stage || 'Chiller Storage')}</div>
+      </div>
+      <div class="v-field">
+        <div class="v-label">Action / Disposal Status</div>
+        <div class="v-val">${escapeHtml(entry.actionTaken || 'Discarded')}</div>
+      </div>
+      <div class="v-field">
+        <div class="v-label">Reported / Checked By</div>
+        <div class="v-val">${escapeHtml(entry.reportedBy || '—')}</div>
+      </div>
+    </div>
+
+    <h2>Damaged Stock Valuation</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Flower Variety</th>
+          <th>Color / Grade</th>
+          <th class="num">Stems Lost</th>
+          <th class="num">Cost / Stem (PKR)</th>
+          <th class="num">${isClaim ? 'Claim / Loss Value (PKR)' : 'Total Loss Value (PKR)'}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>${escapeHtml(varietyName)}</strong></td>
+          <td>${escapeHtml(entry.color || '—')}</td>
+          <td class="num"><strong>${escapeHtml(formatNumber(entry.units))}</strong></td>
+          <td class="num">${escapeHtml(formatPKR(rate))}${isEstimated ? ' <span style="color:#64748b;font-size:9.5px">(Est.)</span>' : ''}</td>
+          <td class="num"><strong>PKR ${escapeHtml(formatPKR(totalLoss))}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Reason Summary</h2>
+    <div class="notes-box">${escapeHtml(entry.reason || '—')}</div>
+
+    ${
+      entry.notes
+        ? `<h2>Detailed Inspection Notes / Claim Remarks</h2>
+    <div class="notes-box">${escapeHtml(entry.notes)}</div>`
+        : ''
+    }
+
+    <div style="margin-top:12px;font-size:10.5px;color:#475569;">
+      <strong>Photo Proof on File:</strong> ${
+        entry.proof
+          ? `Yes — ${escapeHtml(entry.proof.name)} (stored securely in ledger)`
+          : 'No photo attached'
+      }
+    </div>
+
+    <div class="footer-sign-3">
+      <div class="sign-line">Reported By${entry.reportedBy ? ` (${escapeHtml(entry.reportedBy)})` : ''}</div>
+      <div class="sign-line">Store / Chiller Incharge</div>
+      <div class="sign-line">Approved By Manager</div>
+    </div>
+  </div>
+</body>
+</html>`;
 }
 
 /* ==================== 6. EXPENSES REPORT ==================== */
@@ -2231,6 +2692,7 @@ export type PrintPacketSectionId =
   | 'sales'
   | 'parties'
   | 'stock'
+  | 'wastage'
   | 'karachi'
   | 'expenses'
   | 'daily'
@@ -2320,6 +2782,14 @@ export function buildCombinedReportPacketHtml(
       label: 'Stock & Purchases Reconciliation',
       scope: scopeSubtitle,
       innerHtml: extractPrintableInner(buildStockPurchasesReportHtml(state, { dateFilter })),
+    });
+  }
+
+  if (selected.has('wastage')) {
+    pages.push({
+      label: 'Wastage & Damage Log',
+      scope: scopeSubtitle,
+      innerHtml: extractPrintableInner(buildWastageLogReportHtml(state, { dateFilter })),
     });
   }
 

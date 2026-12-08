@@ -516,6 +516,15 @@ service cloud.firestore {
           'varietyId',
           'units',
           'reason',
+          'color',
+          'category',
+          'stage',
+          'supplierOrAwb',
+          'unitCost',
+          'actionTaken',
+          'reportedBy',
+          'notes',
+          'proof',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -527,6 +536,38 @@ service cloud.firestore {
         isValidId(data.varietyId) &&
         data.units is number && data.units >= 0 &&
         data.reason is string && data.reason.size() <= 500 &&
+        isOptionalString(data, 'color', 80) &&
+        (!('category' in data) || data.category in [
+          'Transit Damage',
+          'Chiller / Cold Burn',
+          'Wilted / Expired',
+          'Mold / Botrytis',
+          'Broken Stems / Heads',
+          'Handling / Packing',
+          'Customer Return',
+          'Shortage / Unusable',
+          'Other'
+        ]) &&
+        (!('stage' in data) || data.stage in [
+          'On Arrival (AWB)',
+          'Chiller Storage',
+          'Sorting / Grading',
+          'Sales Counter',
+          'Customer Return',
+          'Karachi Dispatch'
+        ]) &&
+        isOptionalString(data, 'supplierOrAwb', 120) &&
+        isOptionalNumber(data, 'unitCost', 0) &&
+        (!('actionTaken' in data) || data.actionTaken in [
+          'Discarded',
+          'Supplier Claim',
+          'Composted / Donated',
+          'Re-trimmed (Partial)',
+          'Pending Inspection'
+        ]) &&
+        isOptionalString(data, 'reportedBy', 80) &&
+        isOptionalString(data, 'notes', 1000) &&
+        isOptionalProof(data) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -1000,14 +1041,27 @@ service cloud.firestore {
           isValidId(wastageId) &&
           isValidWastage(incoming(), wastageId) &&
           existing().ownerId == request.auth.uid &&
-          isImmutableIdentityPreserved() &&
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'date',
-            'varietyId',
-            'units',
-            'reason',
-            'updatedAt'
-          ]) &&
+          isImmutableIdentityPreserved() && (
+            // Action: Attach / remove damage photo proof metadata only
+            incoming().diff(existing()).affectedKeys().hasOnly(['proof', 'updatedAt']) ||
+            // Action: Edit wastage log entry fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date',
+              'varietyId',
+              'units',
+              'reason',
+              'color',
+              'category',
+              'stage',
+              'supplierOrAwb',
+              'unitCost',
+              'actionTaken',
+              'reportedBy',
+              'notes',
+              'proof',
+              'updatedAt'
+            ])
+          ) &&
           parentLedgerOwned(ledgerId);
 
         allow delete: if isVerifiedUser() &&

@@ -104,12 +104,47 @@ export interface PurchaseRecord {
   notes?: string;
 }
 
+export type WastageCategory =
+  | 'Transit Damage'
+  | 'Chiller / Cold Burn'
+  | 'Wilted / Expired'
+  | 'Mold / Botrytis'
+  | 'Broken Stems / Heads'
+  | 'Handling / Packing'
+  | 'Customer Return'
+  | 'Shortage / Unusable'
+  | 'Other';
+
+export type WastageStage =
+  | 'On Arrival (AWB)'
+  | 'Chiller Storage'
+  | 'Sorting / Grading'
+  | 'Sales Counter'
+  | 'Customer Return'
+  | 'Karachi Dispatch';
+
+export type WastageAction =
+  | 'Discarded'
+  | 'Supplier Claim'
+  | 'Composted / Donated'
+  | 'Re-trimmed (Partial)'
+  | 'Pending Inspection';
+
 export interface WastageEntry {
   id: string;
   date: string; // YYYY-MM-DD
   varietyId: string;
   units: number;
   reason: string;
+  color?: string;
+  category?: WastageCategory;
+  stage?: WastageStage;
+  supplierOrAwb?: string;
+  unitCost?: number;
+  actionTaken?: WastageAction;
+  reportedBy?: string;
+  notes?: string;
+  proof?: ProofAttachment;
 }
 
 export type KarachiTransportMode = 'Cargo / Air' | 'Bus / Coach' | 'Truck / Chiller' | 'Courier';

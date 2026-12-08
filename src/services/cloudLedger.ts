@@ -37,7 +37,10 @@ import {
   ProofAttachment,
   PurchaseRecord,
   SaleRecord,
+  WastageAction,
+  WastageCategory,
   WastageEntry,
+  WastageStage,
 } from '../types/ledger';
 import { normalizeLedgerState } from './ledgerApi';
 
@@ -79,6 +82,32 @@ const ALLOWED_PROOF_MIMES: ReadonlySet<ProofAttachment['mimeType']> = new Set([
   'image/png',
   'image/webp',
   'image/gif',
+]);
+const ALLOWED_WASTAGE_CATEGORIES: ReadonlySet<WastageCategory> = new Set([
+  'Transit Damage',
+  'Chiller / Cold Burn',
+  'Wilted / Expired',
+  'Mold / Botrytis',
+  'Broken Stems / Heads',
+  'Handling / Packing',
+  'Customer Return',
+  'Shortage / Unusable',
+  'Other',
+]);
+const ALLOWED_WASTAGE_STAGES: ReadonlySet<WastageStage> = new Set([
+  'On Arrival (AWB)',
+  'Chiller Storage',
+  'Sorting / Grading',
+  'Sales Counter',
+  'Customer Return',
+  'Karachi Dispatch',
+]);
+const ALLOWED_WASTAGE_ACTIONS: ReadonlySet<WastageAction> = new Set([
+  'Discarded',
+  'Supplier Claim',
+  'Composted / Donated',
+  'Re-trimmed (Partial)',
+  'Pending Inspection',
 ]);
 
 type SubcollectionKey =
@@ -261,7 +290,17 @@ const OPTIONAL_KEYS: Record<SubcollectionKey, readonly string[]> = {
   deposits: ['proof'],
   expenses: ['proof'],
   purchases: ['notes'],
-  wastage: [],
+  wastage: [
+    'color',
+    'category',
+    'stage',
+    'supplierOrAwb',
+    'unitCost',
+    'actionTaken',
+    'reportedBy',
+    'notes',
+    'proof',
+  ],
   karachiShipments: ['vehicleOrFlight', 'receiverName', 'boxes', 'freightCost', 'linkedExpenseId', 'notes'],
 };
 
@@ -429,14 +468,41 @@ function buildSanitizedCollections(
 
   state.wastage.forEach((w, idx) => {
     const id = safeId(w.id, 'waste', idx);
-    result.wastage.set(id, {
+    const docData: PlainRecord = {
       id,
       ownerId: uid,
       date: safeDate(w.date),
       varietyId: safeId(w.varietyId, 'var', idx),
       units: safeNonNeg(w.units, 0),
       reason: clampStr(w.reason, 500),
-    });
+    };
+    if (typeof w.color === 'string' && w.color.trim().length > 0) {
+      docData.color = clampStr(w.color.trim(), 80);
+    }
+    if (w.category && ALLOWED_WASTAGE_CATEGORIES.has(w.category)) {
+      docData.category = w.category;
+    }
+    if (w.stage && ALLOWED_WASTAGE_STAGES.has(w.stage)) {
+      docData.stage = w.stage;
+    }
+    if (typeof w.supplierOrAwb === 'string' && w.supplierOrAwb.trim().length > 0) {
+      docData.supplierOrAwb = clampStr(w.supplierOrAwb.trim(), 120);
+    }
+    if (typeof w.unitCost === 'number' && Number.isFinite(w.unitCost) && w.unitCost >= 0) {
+      docData.unitCost = w.unitCost;
+    }
+    if (w.actionTaken && ALLOWED_WASTAGE_ACTIONS.has(w.actionTaken)) {
+      docData.actionTaken = w.actionTaken;
+    }
+    if (typeof w.reportedBy === 'string' && w.reportedBy.trim().length > 0) {
+      docData.reportedBy = clampStr(w.reportedBy.trim(), 80);
+    }
+    if (typeof w.notes === 'string' && w.notes.trim().length > 0) {
+      docData.notes = clampStr(w.notes.trim(), 1000);
+    }
+    const proof = safeProof(w.proof);
+    if (proof) docData.proof = proof;
+    result.wastage.set(id, docData);
   });
 
   state.karachiShipments.forEach((k, idx) => {
@@ -695,13 +761,37 @@ export async function loadCloudLedger(
     ...(typeof p.notes === 'string' ? { notes: p.notes } : {}),
   }));
 
-  const wastage: WastageEntry[] = loaded.wastage.map((w) => ({
-    id: String(w.id),
-    date: String(w.date),
-    varietyId: String(w.varietyId),
-    units: safeNonNeg(w.units, 0),
-    reason: String(w.reason || ''),
-  }));
+  const wastage: WastageEntry[] = loaded.wastage.map((w) => {
+    const proof = safeProof(w.proof as ProofAttachment | undefined);
+    return {
+      id: String(w.id),
+      date: String(w.date),
+      varietyId: String(w.varietyId),
+      units: safeNonNeg(w.units, 0),
+      reason: String(w.reason || ''),
+      ...(typeof w.color === 'string' && w.color ? { color: w.color } : {}),
+      ...(ALLOWED_WASTAGE_CATEGORIES.has(w.category as WastageCategory)
+        ? { category: w.category as WastageCategory }
+        : {}),
+      ...(ALLOWED_WASTAGE_STAGES.has(w.stage as WastageStage)
+        ? { stage: w.stage as WastageStage }
+        : {}),
+      ...(typeof w.supplierOrAwb === 'string' && w.supplierOrAwb
+        ? { supplierOrAwb: w.supplierOrAwb }
+        : {}),
+      ...(typeof w.unitCost === 'number' && Number.isFinite(w.unitCost) && w.unitCost >= 0
+        ? { unitCost: w.unitCost }
+        : {}),
+      ...(ALLOWED_WASTAGE_ACTIONS.has(w.actionTaken as WastageAction)
+        ? { actionTaken: w.actionTaken as WastageAction }
+        : {}),
+      ...(typeof w.reportedBy === 'string' && w.reportedBy
+        ? { reportedBy: w.reportedBy }
+        : {}),
+      ...(typeof w.notes === 'string' && w.notes ? { notes: w.notes } : {}),
+      ...(proof ? { proof } : {}),
+    };
+  });
 
   const karachiShipments: KarachiShipment[] = loaded.karachiShipments.map((k) => ({
     id: String(k.id),

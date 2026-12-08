@@ -231,6 +231,7 @@ export default function App() {
   const [showNewPurchase, setShowNewPurchase] = useState(false);
   const [editingPurchase, setEditingPurchase] = useState<PurchaseRecord | null>(null);
   const [showLogWastage, setShowLogWastage] = useState(false);
+  const [editingWastage, setEditingWastage] = useState<WastageEntry | null>(null);
   const [karachiModalVarietyId, setKarachiModalVarietyId] = useState<string | undefined | null>(null);
   const [showAddParty, setShowAddParty] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
@@ -256,6 +257,7 @@ export default function App() {
     setEditingDeposit(null);
     setEditingExpense(null);
     setEditingPurchase(null);
+    setEditingWastage(null);
     reconciledUidRef.current = null;
     if (cloudDebounceRef.current) {
       window.clearTimeout(cloudDebounceRef.current);
@@ -710,6 +712,54 @@ export default function App() {
     });
   };
 
+  const attachWastageProof = async (entry: WastageEntry, file: File) => {
+    try {
+      const uploaded = await uploadProofImage(file);
+      const oldProof = entry.proof;
+      commitState(
+        (prev) => ({
+          ...prev,
+          wastage: prev.wastage.map((w) => (w.id === entry.id ? { ...w, proof: uploaded } : w)),
+        }),
+        'Damage photo proof attached'
+      );
+      if (oldProof && oldProof.id !== uploaded.id) cleanupProofFile(oldProof);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not attach proof picture');
+    }
+  };
+
+  const viewWastageProof = (entry: WastageEntry) => {
+    if (!entry.proof) return;
+    const varietyName =
+      state?.varieties.find((v) => v.id === entry.varietyId)?.name || entry.varietyId;
+    setProofViewer({
+      title: `Wastage · ${varietyName}${entry.color ? ` (${entry.color})` : ''}`,
+      subtitle: `${formatDisplayDate(entry.date)} · ${formatNumber(entry.units)} stems${
+        entry.category ? ` · ${entry.category}` : ''
+      }`,
+      proof: entry.proof,
+      onReplace: (next) => {
+        commitState((prev) => ({
+          ...prev,
+          wastage: prev.wastage.map((w) => (w.id === entry.id ? { ...w, proof: next } : w)),
+        }));
+        setProofViewer((prev) => (prev ? { ...prev, proof: next } : null));
+      },
+      onRemove: () => {
+        commitState(
+          (prev) => ({
+            ...prev,
+            wastage: prev.wastage.map((w) =>
+              w.id === entry.id ? { ...w, proof: undefined } : w
+            ),
+          }),
+          'Proof picture removed'
+        );
+      },
+    });
+  };
+
   const handleSaveAllData = useCallback(async () => {
     if (!state || isSaving) return;
     setIsSaving(true);
@@ -1035,6 +1085,7 @@ export default function App() {
       ...src.sales.map((s) => s.proof).filter((p): p is ProofAttachment => Boolean(p)),
       ...src.payments.map((p) => p.proof).filter((p): p is ProofAttachment => Boolean(p)),
       ...src.expenses.map((e) => e.proof).filter((p): p is ProofAttachment => Boolean(p)),
+      ...src.wastage.map((w) => w.proof).filter((p): p is ProofAttachment => Boolean(p)),
     ];
 
     switch (action.scope) {
@@ -1096,6 +1147,9 @@ export default function App() {
         break;
       }
       case 'page-stock': {
+        const proofs = state.wastage
+          .map((w) => w.proof)
+          .filter((p): p is ProofAttachment => Boolean(p));
         commitState(
           (prev) => ({
             ...prev,
@@ -1109,6 +1163,7 @@ export default function App() {
             ? 'Purchases, wastage & opening stock reset to 0'
             : 'All purchases & wastage entries cleared'
         );
+        proofs.forEach(cleanupProofFile);
         break;
       }
       case 'page-karachi': {
@@ -1167,6 +1222,10 @@ export default function App() {
           ...state.expenses
             .filter((e) => e.date === targetDate || linkedFromDayShipments.has(e.id))
             .map((e) => e.proof)
+            .filter((p): p is ProofAttachment => Boolean(p)),
+          ...state.wastage
+            .filter((w) => w.date === targetDate)
+            .map((w) => w.proof)
             .filter((p): p is ProofAttachment => Boolean(p)),
         ];
         commitState(
@@ -1713,12 +1772,14 @@ export default function App() {
                   },
                 })
               }
+              onEditWastage={(entry) => setEditingWastage(entry)}
               onDeleteWastage={(id) =>
                 setConfirmDialog({
                   title: 'Remove Wastage Entry?',
                   message: 'This will restore those stems back into chiller stock.',
                   confirmLabel: 'Remove Entry',
                   onConfirm: () => {
+                    const target = state.wastage.find((w) => w.id === id);
                     setConfirmDialog(null);
                     commitState(
                       (prev) => ({
@@ -1727,9 +1788,12 @@ export default function App() {
                       }),
                       'Wastage entry removed'
                     );
+                    if (target?.proof) cleanupProofFile(target.proof);
                   },
                 })
               }
+              onAttachWastageProof={attachWastageProof}
+              onViewWastageProof={viewWastageProof}
               onUpdateOpeningStock={(varietyId, openingStock) =>
                 commitState(
                   (prev) => ({
@@ -1743,6 +1807,7 @@ export default function App() {
               }
               onPrintReport={openPrintReport}
               registerPrintHandler={registerPrintHandler}
+              onNotify={showToast}
             />
           )}
 
@@ -2095,6 +2160,29 @@ export default function App() {
         />
       )}
 
+      {editingWastage && (
+        <NewWastageModal
+          key={editingWastage.id}
+          state={state}
+          defaultDate={editingWastage.date}
+          initialEntry={editingWastage}
+          onClose={() => setEditingWastage(null)}
+          onSave={(updated: WastageEntry) => {
+            const oldProof = editingWastage.proof;
+            commitState(
+              (prev) => ({
+                ...prev,
+                wastage: prev.wastage.map((w) => (w.id === updated.id ? updated : w)),
+              }),
+              'Wastage entry updated'
+            );
+            if (oldProof && oldProof.id !== updated.proof?.id) {
+              cleanupProofFile(oldProof);
+            }
+          }}
+        />
+      )}
+
       {karachiModalVarietyId !== null && (
         <NewKarachiShipmentModal
           state={state}
@@ -2217,6 +2305,7 @@ export default function App() {
             showNewPurchase ||
             editingPurchase ||
             showLogWastage ||
+            editingWastage ||
             karachiModalVarietyId !== null ||
             showAddParty ||
             showResetModal ||

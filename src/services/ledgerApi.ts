@@ -50,6 +50,36 @@ async function fetchWithGoogleAuth(
   return res;
 }
 
+const REVERTED_COLOR_VARIETY_IDS = new Set([
+  'rose_red',
+  'rose_white',
+  'rose_baby_pink',
+  'rose_hot_pink',
+  'rose_peach',
+  'rose_orange',
+  'rose_yellow',
+  'rose_lavender',
+  'rose_cream',
+  'rose_coral',
+  'rose_burgundy',
+  'rose_bicolor',
+  'rose_blue',
+  'rose_black',
+  'rose_green',
+  'gypso_white',
+  'spray_white',
+  'spray_baby_pink',
+  'spray_hot_pink',
+  'spray_peach',
+  'spray_orange',
+  'spray_yellow',
+  'spray_lavender',
+  'spray_cream',
+  'spray_coral',
+  'spray_burgundy',
+  'spray_bicolor',
+]);
+
 export function normalizeLedgerState(raw: LedgerState): LedgerState {
   const parties = raw.parties.filter((p) => p.type !== 'cash');
   const sales = raw.sales.map((s) =>
@@ -57,6 +87,23 @@ export function normalizeLedgerState(raw: LedgerState): LedgerState {
       ? { ...s, partyId: 'cash_sale' }
       : s
   );
+  const purchases = Array.isArray(raw.purchases) ? raw.purchases : [];
+  const wastage = Array.isArray(raw.wastage) ? raw.wastage : [];
+  const karachiShipments = Array.isArray(raw.karachiShipments) ? raw.karachiShipments : [];
+
+  const referencedIds = new Set<string>();
+  for (const s of sales) for (const l of s.lines) referencedIds.add(l.varietyId);
+  for (const p of purchases) for (const l of p.lines) referencedIds.add(l.varietyId);
+  for (const w of wastage) referencedIds.add(w.varietyId);
+  for (const k of karachiShipments) for (const l of k.lines) referencedIds.add(l.varietyId);
+
+  const varieties = raw.varieties.filter(
+    (v) =>
+      !REVERTED_COLOR_VARIETY_IDS.has(v.id) ||
+      (typeof v.openingStock === 'number' && v.openingStock !== 0) ||
+      referencedIds.has(v.id)
+  );
+
   const base: LedgerState = {
     ...raw,
     version: typeof raw.version === 'number' ? raw.version : 1,
@@ -76,15 +123,15 @@ export function normalizeLedgerState(raw: LedgerState): LedgerState {
         ? raw.config.suppliers
         : DECEMBER_2026_SEED.config.suppliers,
     },
-    varieties: raw.varieties,
+    varieties,
     parties,
     sales,
     payments: raw.payments,
     deposits: raw.deposits,
     expenses: raw.expenses,
-    purchases: Array.isArray(raw.purchases) ? raw.purchases : [],
-    wastage: Array.isArray(raw.wastage) ? raw.wastage : [],
-    karachiShipments: Array.isArray(raw.karachiShipments) ? raw.karachiShipments : [],
+    purchases,
+    wastage,
+    karachiShipments,
   };
   return migrateKarachiBillsInState(base).state;
 }
@@ -166,7 +213,8 @@ export async function loadLedgerState(): Promise<LedgerState> {
     const hadKarachiMigration =
       normalized.parties.length !== raw.parties.filter((p) => p.type !== 'cash').length ||
       normalized.sales.length !== raw.sales.length;
-    if (hadLegacyCash || hadKarachiMigration) {
+    const hadVarietyCleanup = normalized.varieties.length !== raw.varieties.length;
+    if (hadLegacyCash || hadKarachiMigration || hadVarietyCleanup) {
       void saveLedgerState(normalized).catch(() => {
         // Keep normalized in-memory state even if silent migration save fails
       });

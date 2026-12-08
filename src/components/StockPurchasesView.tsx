@@ -1,17 +1,48 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Info, PackagePlus, Pencil, Printer, Trash2, Truck } from 'lucide-react';
-import { LedgerState, PurchaseRecord } from '../types/ledger';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  FileText,
+  Info,
+  PackagePlus,
+  Pencil,
+  Printer,
+  RotateCcw,
+  Search,
+  Trash2,
+  Truck,
+} from 'lucide-react';
+import {
+  LedgerState,
+  PurchaseRecord,
+  WastageAction,
+  WastageEntry,
+} from '../types/ledger';
 import {
   computeStockReconciliation,
+  filterWastageEntries,
   formatDisplayDate,
   formatNumber,
   formatPKR,
   getAllActiveDates,
   getPurchaseTotalCost,
   getPurchaseTotalUnits,
+  getWastageLossValue,
+  getWastageUnitCostInfo,
+  isWastageClaimAction,
+  WASTAGE_ACTIONS,
+  WASTAGE_CATEGORIES,
+  WASTAGE_STAGES,
 } from '../utils/ledgerEngine';
 import { SYNC_SUMMARY_VARIETY_ID } from '../utils/cashLedgerSync';
-import { buildStockPurchasesReportHtml, PrintDocument } from '../utils/printHelper';
+import {
+  buildStockPurchasesReportHtml,
+  buildWastageLogReportHtml,
+  buildWastageVoucherHtml,
+  PrintDocument,
+} from '../utils/printHelper';
+import { ProofRowButton } from './ProofAttachmentControls';
 
 interface StockPurchasesViewProps {
   state: LedgerState;
@@ -20,10 +51,29 @@ interface StockPurchasesViewProps {
   onOpenSendKarachi: () => void;
   onEditPurchase: (purchase: PurchaseRecord) => void;
   onDeletePurchase: (id: string) => void;
+  onEditWastage: (entry: WastageEntry) => void;
   onDeleteWastage: (id: string) => void;
+  onAttachWastageProof: (entry: WastageEntry, file: File) => Promise<void> | void;
+  onViewWastageProof: (entry: WastageEntry) => void;
   onUpdateOpeningStock: (varietyId: string, openingStock: number) => void;
   onPrintReport: (doc: PrintDocument) => void;
   registerPrintHandler: (handler: () => void) => void;
+  onNotify?: (message: string) => void;
+}
+
+function getActionBadgeClass(action?: WastageAction): string {
+  switch (action) {
+    case 'Supplier Claim':
+      return 'border-amber-500/30 bg-amber-500/10 text-amber-300';
+    case 'Pending Inspection':
+      return 'border-sky-500/30 bg-sky-500/10 text-sky-300';
+    case 'Re-trimmed (Partial)':
+      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300';
+    case 'Composted / Donated':
+      return 'border-teal-500/30 bg-teal-500/10 text-teal-300';
+    default:
+      return 'border-slate-700 bg-slate-800/80 text-slate-300';
+  }
 }
 
 export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
@@ -33,17 +83,75 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
   onOpenSendKarachi,
   onEditPurchase,
   onDeletePurchase,
+  onEditWastage,
   onDeleteWastage,
+  onAttachWastageProof,
+  onViewWastageProof,
   onUpdateOpeningStock,
   onPrintReport,
   registerPrintHandler,
+  onNotify,
 }) => {
   const [subTab, setSubTab] = useState<'STOCK' | 'PURCHASES' | 'WASTAGE'>('STOCK');
   const [dateFilter, setDateFilter] = useState<string>('ALL');
   const [editingOpeningId, setEditingOpeningId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState<string>('0');
 
-  const handlePrint = useCallback(() => {
+  // Detailed Wastage Log filters
+  const [wastageDateFilter, setWastageDateFilter] = useState<string>('ALL');
+  const [wastageVarietyFilter, setWastageVarietyFilter] = useState<string>('ALL');
+  const [wastageCategoryFilter, setWastageCategoryFilter] = useState<string>('ALL');
+  const [wastageStageFilter, setWastageStageFilter] = useState<string>('ALL');
+  const [wastageActionFilter, setWastageActionFilter] = useState<string>('ALL');
+  const [wastageSearch, setWastageSearch] = useState<string>('');
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
+  const varietyMap = useMemo(
+    () => new Map(state.varieties.map((v) => [v.id, v])),
+    [state.varieties]
+  );
+  const serviceIds = useMemo(
+    () => new Set(state.varieties.filter((v) => v.isService).map((v) => v.id)),
+    [state.varieties]
+  );
+
+  const wastageFilters = useMemo(
+    () => ({
+      dateFilter: wastageDateFilter,
+      varietyFilter: wastageVarietyFilter,
+      categoryFilter: wastageCategoryFilter,
+      stageFilter: wastageStageFilter,
+      actionFilter: wastageActionFilter,
+      searchQuery: wastageSearch,
+    }),
+    [
+      wastageDateFilter,
+      wastageVarietyFilter,
+      wastageCategoryFilter,
+      wastageStageFilter,
+      wastageActionFilter,
+      wastageSearch,
+    ]
+  );
+
+  const hasActiveWastageFilters =
+    wastageDateFilter !== 'ALL' ||
+    wastageVarietyFilter !== 'ALL' ||
+    wastageCategoryFilter !== 'ALL' ||
+    wastageStageFilter !== 'ALL' ||
+    wastageActionFilter !== 'ALL' ||
+    wastageSearch.trim().length > 0;
+
+  const resetWastageFilters = () => {
+    setWastageDateFilter('ALL');
+    setWastageVarietyFilter('ALL');
+    setWastageCategoryFilter('ALL');
+    setWastageStageFilter('ALL');
+    setWastageActionFilter('ALL');
+    setWastageSearch('');
+  };
+
+  const handlePrintStock = useCallback(() => {
     const html = buildStockPurchasesReportHtml(state, { dateFilter });
     const suffix = dateFilter === 'ALL' ? 'cumulative' : dateFilter;
     onPrintReport({
@@ -54,18 +162,49 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
     });
   }, [state, dateFilter, onPrintReport]);
 
+  const handlePrintWastage = useCallback(() => {
+    const html = buildWastageLogReportHtml(state, wastageFilters);
+    const suffix = wastageDateFilter === 'ALL' ? 'all-dates' : wastageDateFilter;
+    onPrintReport({
+      title: 'Wastage & Damage Log Report',
+      subtitle: `White-paper printable format · ${state.config.companyName}`,
+      filename: `gulf-wastage-log-${suffix}.html`,
+      html,
+    });
+  }, [state, wastageFilters, wastageDateFilter, onPrintReport]);
+
+  const handlePrintWastageVoucher = useCallback(
+    (entry: WastageEntry) => {
+      const varietyName = varietyMap.get(entry.varietyId)?.name || entry.varietyId;
+      const html = buildWastageVoucherHtml(state, entry);
+      const shortId = entry.id.slice(-5).toUpperCase();
+      onPrintReport({
+        title: `Wastage Voucher · ${varietyName}`,
+        subtitle: `${formatDisplayDate(entry.date)} · ${formatNumber(entry.units)} stems`,
+        filename: `gulf-wastage-voucher-${entry.date}-${shortId}.html`,
+        html,
+      });
+    },
+    [state, varietyMap, onPrintReport]
+  );
+
+  const handleHeaderPrint = useCallback(() => {
+    if (subTab === 'WASTAGE') {
+      handlePrintWastage();
+    } else {
+      handlePrintStock();
+    }
+  }, [subTab, handlePrintWastage, handlePrintStock]);
+
   useEffect(() => {
-    registerPrintHandler(handlePrint);
-  }, [registerPrintHandler, handlePrint]);
+    registerPrintHandler(handleHeaderPrint);
+  }, [registerPrintHandler, handleHeaderPrint]);
 
   const dates = getAllActiveDates(state);
   const stockRows = computeStockReconciliation(
     state,
     dateFilter === 'ALL' ? undefined : dateFilter
   );
-
-  const varietyMap = new Map(state.varieties.map((v) => [v.id, v]));
-  const serviceIds = new Set(state.varieties.filter((v) => v.isService).map((v) => v.id));
 
   const unitemizedSyncSales = state.sales.filter(
     (s) =>
@@ -109,6 +248,138 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
     }
   );
 
+  // Wastage calculations & breakdowns
+  const wastageDates = useMemo(
+    () => Array.from(new Set(state.wastage.map((w) => w.date))).sort((a, b) => b.localeCompare(a)),
+    [state.wastage]
+  );
+
+  const filteredWastage = useMemo(
+    () => filterWastageEntries(state.wastage, varietyMap, wastageFilters),
+    [state.wastage, varietyMap, wastageFilters]
+  );
+
+  const wastageMetrics = useMemo(() => {
+    const scopedStockRows = computeStockReconciliation(
+      state,
+      wastageDateFilter === 'ALL' ? undefined : wastageDateFilter
+    );
+    const totalAvail = scopedStockRows.reduce((acc, r) => acc + Math.max(0, r.totalAvailable), 0);
+
+    let totalStems = 0;
+    let totalLoss = 0;
+    let claimStems = 0;
+    let claimLoss = 0;
+    let claimCount = 0;
+    const byVarietyMap = new Map<
+      string,
+      { id: string; label: string; count: number; stems: number; loss: number }
+    >();
+    const byCategoryMap = new Map<
+      string,
+      { label: string; count: number; stems: number; loss: number }
+    >();
+
+    for (const w of filteredWastage) {
+      const loss = getWastageLossValue(w, varietyMap);
+      totalStems += w.units;
+      totalLoss += loss;
+      if (isWastageClaimAction(w.actionTaken)) {
+        claimStems += w.units;
+        claimLoss += loss;
+        claimCount += 1;
+      }
+
+      const vName = varietyMap.get(w.varietyId)?.name || w.varietyId;
+      const pv = byVarietyMap.get(w.varietyId) || {
+        id: w.varietyId,
+        label: vName,
+        count: 0,
+        stems: 0,
+        loss: 0,
+      };
+      pv.count += 1;
+      pv.stems += w.units;
+      pv.loss += loss;
+      byVarietyMap.set(w.varietyId, pv);
+
+      const cat = w.category || 'Other';
+      const pc = byCategoryMap.get(cat) || { label: cat, count: 0, stems: 0, loss: 0 };
+      pc.count += 1;
+      pc.stems += w.units;
+      pc.loss += loss;
+      byCategoryMap.set(cat, pc);
+    }
+
+    const byVariety = Array.from(byVarietyMap.values()).sort((a, b) => b.stems - a.stems);
+    const byCategory = Array.from(byCategoryMap.values()).sort((a, b) => b.stems - a.stems);
+    const pctOfStock = totalAvail > 0 ? (totalStems / totalAvail) * 100 : 0;
+
+    return {
+      totalAvail,
+      totalStems,
+      totalLoss,
+      claimStems,
+      claimLoss,
+      claimCount,
+      pctOfStock,
+      byVariety,
+      byCategory,
+      topCategory: byCategory[0] || null,
+    };
+  }, [state, wastageDateFilter, filteredWastage, varietyMap]);
+
+  const handleCopyWastageSummary = async () => {
+    const scopeText =
+      wastageDateFilter === 'ALL' ? 'All Dates' : formatDisplayDate(wastageDateFilter);
+    const lines: string[] = [
+      `*${state.config.companyName} — Wastage & Damage Log*`,
+      `Scope: ${scopeText}`,
+      `Total Lost: ${formatNumber(wastageMetrics.totalStems)} stems (${filteredWastage.length} ${
+        filteredWastage.length === 1 ? 'entry' : 'entries'
+      })`,
+      `Est. Loss Value: PKR ${formatPKR(wastageMetrics.totalLoss)}`,
+    ];
+    if (wastageMetrics.claimCount > 0) {
+      lines.push(
+        `Supplier Claims / Pending: ${formatNumber(wastageMetrics.claimStems)} stems (PKR ${formatPKR(
+          wastageMetrics.claimLoss
+        )})`
+      );
+    }
+    if (wastageMetrics.byVariety.length > 0) {
+      lines.push('', '*By Variety:*');
+      for (const v of wastageMetrics.byVariety) {
+        lines.push(`• ${v.label}: ${formatNumber(v.stems)} stems (PKR ${formatPKR(v.loss)})`);
+      }
+    }
+    if (filteredWastage.length > 0) {
+      lines.push('', '*Entries:*');
+      for (const w of filteredWastage) {
+        const vName = varietyMap.get(w.varietyId)?.name || w.varietyId;
+        const colorPart = w.color ? ` (${w.color})` : '';
+        const catPart = w.category ? ` · ${w.category}` : '';
+        const awbPart = w.supplierOrAwb ? ` · ${w.supplierOrAwb}` : '';
+        const actPart = w.actionTaken ? ` [${w.actionTaken}]` : '';
+        const lossVal = getWastageLossValue(w, varietyMap);
+        lines.push(
+          `• ${formatDisplayDate(w.date)} — ${vName}${colorPart}: ${formatNumber(
+            w.units
+          )} stems (PKR ${formatPKR(lossVal)})${catPart}${awbPart}${actPart} — ${w.reason}`
+        );
+      }
+    }
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSummary(true);
+      onNotify?.('Wastage summary copied for WhatsApp');
+      window.setTimeout(() => setCopiedSummary(false), 2000);
+    } catch {
+      onNotify?.('Could not copy summary to clipboard');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -147,11 +418,11 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={handlePrint}
+            onClick={handleHeaderPrint}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0"
           >
             <Printer className="h-3.5 w-3.5" />
-            Print Report
+            {subTab === 'WASTAGE' ? 'Print Wastage Log' : 'Print Report'}
           </button>
           <button
             onClick={onOpenSendKarachi}
@@ -439,61 +710,446 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
       )}
 
       {subTab === 'WASTAGE' && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900">
-          <div className="border-b border-slate-800 px-5 py-4">
-            <h2 className="font-display text-base font-semibold text-white">
-              Damaged &amp; Wastage Stems Log
-            </h2>
-            <p className="text-xs text-slate-400">
-              Wastage stems deduct directly from chiller stock reconciliation
-            </p>
+        <div className="space-y-4">
+          {/* 4 KPI Summary Cards */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Total Stems Lost
+              </div>
+              <div className="mt-1.5 font-mono text-xl font-bold text-rose-400 tabular-nums">
+                {formatNumber(wastageMetrics.totalStems)}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                {wastageMetrics.pctOfStock.toFixed(2)}% of{' '}
+                {formatNumber(wastageMetrics.totalAvail)} total stock
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Estimated Loss Value
+              </div>
+              <div className="mt-1.5 font-mono text-xl font-bold text-white tabular-nums">
+                PKR {formatPKR(wastageMetrics.totalLoss)}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                {formatNumber(filteredWastage.length)}{' '}
+                {filteredWastage.length === 1 ? 'entry' : 'entries'}
+                {hasActiveWastageFilters ? ` of ${state.wastage.length}` : ''}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Top Damage Cause
+              </div>
+              <div className="mt-1.5 truncate text-base font-bold text-slate-100">
+                {wastageMetrics.topCategory ? wastageMetrics.topCategory.label : '—'}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                {wastageMetrics.topCategory
+                  ? `${formatNumber(wastageMetrics.topCategory.stems)} stems · PKR ${formatPKR(
+                      wastageMetrics.topCategory.loss
+                    )}`
+                  : 'No recorded causes yet'}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Supplier Claims
+              </div>
+              <div className="mt-1.5 font-mono text-xl font-bold text-amber-300 tabular-nums">
+                {formatNumber(wastageMetrics.claimStems)} stems
+              </div>
+              <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                PKR {formatPKR(wastageMetrics.claimLoss)} · {wastageMetrics.claimCount} claim /
+                pending
+              </div>
+            </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 bg-slate-950/60 text-slate-400">
-                  <th className="px-4 py-3 font-semibold">Date</th>
-                  <th className="px-4 py-3 font-semibold">Variety</th>
-                  <th className="px-4 py-3 text-right font-semibold">Stems Lost</th>
-                  <th className="px-4 py-3 font-semibold">Reason / Notes</th>
-                  <th className="px-4 py-3 text-right font-semibold">Remove</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/80">
-                {state.wastage
-                  .slice()
-                  .sort((a, b) => b.date.localeCompare(a.date))
-                  .map((w) => (
-                    <tr key={w.id} className="hover:bg-slate-800/40">
-                      <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
-                        {formatDisplayDate(w.date)}
-                      </td>
-                      <td className="px-4 py-3 font-medium text-white">
-                        {varietyMap.get(w.varietyId)?.name || w.varietyId}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-rose-400 tabular-nums">
-                        {formatNumber(w.units)}
-                      </td>
-                      <td className="px-4 py-3 text-slate-400">{w.reason}</td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          onClick={() => onDeleteWastage(w.id)}
-                          className="rounded p-1 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+
+          {/* Breakdown Row */}
+          {filteredWastage.length > 0 && (
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
+                    Breakdown by Variety
+                  </h3>
+                  <span className="text-[11px] text-slate-500">
+                    {wastageMetrics.byVariety.length}{' '}
+                    {wastageMetrics.byVariety.length === 1 ? 'variety' : 'varieties'}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-800/70 text-xs">
+                  {wastageMetrics.byVariety.slice(0, 6).map((row) => {
+                    const share =
+                      wastageMetrics.totalStems > 0
+                        ? ((row.stems / wastageMetrics.totalStems) * 100).toFixed(1)
+                        : '0.0';
+                    return (
+                      <div key={row.id} className="flex items-center justify-between gap-2 py-1.5">
+                        <span className="truncate font-medium text-slate-200">{row.label}</span>
+                        <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] tabular-nums">
+                          <span className="text-rose-400">{formatNumber(row.stems)} stems</span>
+                          <span className="w-11 text-right text-slate-400">{share}%</span>
+                          <span className="w-24 text-right text-slate-200">
+                            PKR {formatPKR(row.loss)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
+                    Breakdown by Damage Category
+                  </h3>
+                  <span className="text-[11px] text-slate-500">
+                    {wastageMetrics.byCategory.length}{' '}
+                    {wastageMetrics.byCategory.length === 1 ? 'cause' : 'causes'}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-800/70 text-xs">
+                  {wastageMetrics.byCategory.slice(0, 6).map((row) => {
+                    const share =
+                      wastageMetrics.totalStems > 0
+                        ? ((row.stems / wastageMetrics.totalStems) * 100).toFixed(1)
+                        : '0.0';
+                    return (
+                      <div
+                        key={row.label}
+                        className="flex items-center justify-between gap-2 py-1.5"
+                      >
+                        <span className="truncate font-medium text-slate-200">{row.label}</span>
+                        <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] tabular-nums">
+                          <span className="text-amber-300">{formatNumber(row.stems)} stems</span>
+                          <span className="w-11 text-right text-slate-400">{share}%</span>
+                          <span className="w-24 text-right text-slate-200">
+                            PKR {formatPKR(row.loss)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Register Card */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
+              <div>
+                <h2 className="font-display text-base font-semibold text-white">
+                  Damaged &amp; Wastage Stems Log
+                </h2>
+                <p className="text-xs text-slate-400">
+                  {hasActiveWastageFilters
+                    ? `Showing ${filteredWastage.length} of ${state.wastage.length} entries · Filtered view prints exactly as shown`
+                    : `${state.wastage.length} ${
+                        state.wastage.length === 1 ? 'entry' : 'entries'
+                      } · Wastage stems deduct directly from chiller stock reconciliation`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyWastageSummary()}
+                  disabled={filteredWastage.length === 0}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                >
+                  {copiedSummary ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5 text-slate-400" />
+                      Copy Summary
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintWastage}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print Wastage Log
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenLogWastage}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-500 whitespace-nowrap"
+                >
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Log Wastage
+                </button>
+              </div>
+            </div>
+
+            {/* Filter Strip */}
+            <div className="grid grid-cols-1 gap-2 border-b border-slate-800 bg-slate-950/40 px-5 py-3 sm:grid-cols-2 lg:grid-cols-6">
+              <select
+                aria-label="Filter by date"
+                value={wastageDateFilter}
+                onChange={(e) => setWastageDateFilter(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="ALL">All Dates</option>
+                {wastageDates.map((d) => (
+                  <option key={d} value={d}>
+                    {formatDisplayDate(d)}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by variety"
+                value={wastageVarietyFilter}
+                onChange={(e) => setWastageVarietyFilter(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="ALL">All Varieties</option>
+                {state.varieties
+                  .filter((v) => !v.isService)
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+              </select>
+
+              <select
+                aria-label="Filter by damage category"
+                value={wastageCategoryFilter}
+                onChange={(e) => setWastageCategoryFilter(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="ALL">All Categories</option>
+                {WASTAGE_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by stage"
+                value={wastageStageFilter}
+                onChange={(e) => setWastageStageFilter(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="ALL">All Stages</option>
+                {WASTAGE_STAGES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by action"
+                value={wastageActionFilter}
+                onChange={(e) => setWastageActionFilter(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="ALL">All Actions</option>
+                {WASTAGE_ACTIONS.map((act) => (
+                  <option key={act} value={act}>
+                    {act}
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                  <input
+                    type="text"
+                    placeholder="AWB, color, reason, staff..."
+                    value={wastageSearch}
+                    onChange={(e) => setWastageSearch(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                {hasActiveWastageFilters && (
+                  <button
+                    type="button"
+                    onClick={resetWastageFilters}
+                    title="Reset filters"
+                    className="inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 bg-slate-950/60 text-slate-400">
+                    <th className="px-4 py-3 font-semibold whitespace-nowrap">Date</th>
+                    <th className="px-4 py-3 font-semibold">Variety &amp; Color</th>
+                    <th className="px-4 py-3 font-semibold">Category &amp; Stage</th>
+                    <th className="px-4 py-3 font-semibold">Supplier / AWB</th>
+                    <th className="px-4 py-3 text-right font-semibold whitespace-nowrap">
+                      Stems Lost
+                    </th>
+                    <th className="px-4 py-3 text-right font-semibold whitespace-nowrap">
+                      Est. Loss (PKR)
+                    </th>
+                    <th className="px-4 py-3 font-semibold">Action &amp; By</th>
+                    <th className="px-4 py-3 font-semibold">Reason &amp; Notes</th>
+                    <th className="px-4 py-3 font-semibold">Photo</th>
+                    <th className="px-4 py-3 text-right font-semibold">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80">
+                  {filteredWastage.map((w) => {
+                    const varietyName = varietyMap.get(w.varietyId)?.name || w.varietyId;
+                    const { rate, isEstimated } = getWastageUnitCostInfo(w, varietyMap);
+                    const lossValue = getWastageLossValue(w, varietyMap);
+                    return (
+                      <tr key={w.id} className="align-top hover:bg-slate-800/40">
+                        <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
+                          {formatDisplayDate(w.date)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-white">{varietyName}</div>
+                          {w.color && (
+                            <div className="mt-0.5 text-[11px] text-slate-400">{w.color}</div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-slate-200">
+                            {w.category || 'Other'}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-400">
+                            {w.stage || 'Chiller Storage'}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-300">
+                          {w.supplierOrAwb || <span className="text-slate-600">—</span>}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-semibold text-rose-400 tabular-nums whitespace-nowrap">
+                          {formatNumber(w.units)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                          <div className="font-semibold text-slate-100">
+                            {formatPKR(lossValue)}
+                          </div>
+                          <div className="mt-0.5 text-[10px] text-slate-500">
+                            {isEstimated ? 'est. ' : ''}@{formatPKR(rate)}/stem
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-block rounded border px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap ${getActionBadgeClass(
+                              w.actionTaken
+                            )}`}
+                          >
+                            {w.actionTaken || 'Discarded'}
+                          </span>
+                          {w.reportedBy && (
+                            <div className="mt-1 text-[11px] text-slate-400">
+                              By: {w.reportedBy}
+                            </div>
+                          )}
+                        </td>
+                        <td className="max-w-xs px-4 py-3">
+                          <div className="text-slate-200">{w.reason}</div>
+                          {w.notes && (
+                            <div className="mt-0.5 text-[11px] leading-snug text-slate-400">
+                              {w.notes}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <ProofRowButton
+                            proof={w.proof}
+                            onView={() => onViewWastageProof(w)}
+                            onQuickAttach={(file) => onAttachWastageProof(w, file)}
+                            compact
+                          />
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handlePrintWastageVoucher(w)}
+                            className="mr-1 rounded p-1 text-slate-400 hover:bg-emerald-500/10 hover:text-emerald-300"
+                            title="Print single damage / claim voucher"
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onEditWastage(w)}
+                            className="mr-1 rounded p-1 text-slate-400 hover:bg-amber-500/10 hover:text-amber-300"
+                            title="Edit wastage entry"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteWastage(w.id)}
+                            className="rounded p-1 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400"
+                            title="Remove wastage entry"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {filteredWastage.length === 0 && (
+                    <tr>
+                      <td colSpan={10} className="px-4 py-10 text-center text-slate-500">
+                        {state.wastage.length === 0 ? (
+                          'No flower wastage recorded yet. Click "Log Wastage" to record damaged stems with category, cost, supplier/AWB, and photo proof.'
+                        ) : (
+                          <div className="space-y-2">
+                            <p>No wastage entries match the active filters.</p>
+                            <button
+                              type="button"
+                              onClick={resetWastageFilters}
+                              className="text-xs font-semibold text-emerald-400 hover:underline"
+                            >
+                              Reset all filters
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
-                  ))}
-                {state.wastage.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
-                      No flower wastage recorded yet in December 2026.
-                    </td>
-                  </tr>
+                  )}
+                </tbody>
+                {filteredWastage.length > 0 && (
+                  <tfoot>
+                    <tr className="border-t-2 border-slate-800 bg-slate-950/60 font-semibold text-white">
+                      <td colSpan={4} className="px-4 py-3">
+                        Filtered Total ({filteredWastage.length}{' '}
+                        {filteredWastage.length === 1 ? 'entry' : 'entries'})
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-rose-400 tabular-nums whitespace-nowrap">
+                        {formatNumber(wastageMetrics.totalStems)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-white tabular-nums whitespace-nowrap">
+                        PKR {formatPKR(wastageMetrics.totalLoss)}
+                      </td>
+                      <td colSpan={4} className="px-4 py-3" />
+                    </tr>
+                  </tfoot>
                 )}
-              </tbody>
-            </table>
+              </table>
+            </div>
           </div>
         </div>
       )}

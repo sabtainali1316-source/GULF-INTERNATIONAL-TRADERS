@@ -525,7 +525,7 @@
     },
     "WastageEntryDoc": {
       "title": "WastageEntryDoc",
-      "description": "Flower wastage log record deducted from chiller stock.",
+      "description": "Detailed flower wastage and damage log record deducted from chiller stock, with optional classification, valuation, claim info, and proof photo metadata.",
       "type": "object",
       "properties": {
         "id": {
@@ -558,6 +558,64 @@
         "reason": {
           "type": "string",
           "maxLength": 500
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Transit Damage",
+            "Chiller / Cold Burn",
+            "Wilted / Expired",
+            "Mold / Botrytis",
+            "Broken Stems / Heads",
+            "Handling / Packing",
+            "Customer Return",
+            "Shortage / Unusable",
+            "Other"
+          ]
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "On Arrival (AWB)",
+            "Chiller Storage",
+            "Sorting / Grading",
+            "Sales Counter",
+            "Customer Return",
+            "Karachi Dispatch"
+          ]
+        },
+        "supplierOrAwb": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "unitCost": {
+          "type": "number"
+        },
+        "actionTaken": {
+          "type": "string",
+          "enum": [
+            "Discarded",
+            "Supplier Claim",
+            "Composted / Donated",
+            "Re-trimmed (Partial)",
+            "Pending Inspection"
+          ]
+        },
+        "reportedBy": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "proof": {
+          "type": "object",
+          "description": "Optional damage photo proof metadata (no binary/base64 payloads)."
         },
         "createdAt": {
           "type": "string",

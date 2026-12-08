@@ -19,13 +19,21 @@ import {
   PurchaseRecord,
   SaleLineItem,
   SaleRecord,
+  WastageAction,
+  WastageCategory,
   WastageEntry,
+  WastageStage,
 } from '../types/ledger';
 import {
   computePartyBalances,
   computeStockReconciliation,
   formatNumber,
   formatPKR,
+  getSuggestedWastageUnitCost,
+  WASTAGE_ACTIONS,
+  WASTAGE_CATEGORIES,
+  WASTAGE_COLOR_SUGGESTIONS,
+  WASTAGE_STAGES,
 } from '../utils/ledgerEngine';
 import { SYNC_SUMMARY_VARIETY_ID, isKarachiParty } from '../utils/cashLedgerSync';
 import { ProofPickerField } from './ProofAttachmentControls';
@@ -1248,10 +1256,11 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
   );
 };
 
-/* ==================== LOG WASTAGE MODAL ==================== */
+/* ==================== LOG / EDIT WASTAGE MODAL ==================== */
 interface NewWastageModalProps {
   state: LedgerState;
   defaultDate: string;
+  initialEntry?: WastageEntry;
   onClose: () => void;
   onSave: (entry: WastageEntry) => void;
 }
@@ -1259,24 +1268,152 @@ interface NewWastageModalProps {
 export const NewWastageModal: React.FC<NewWastageModalProps> = ({
   state,
   defaultDate,
+  initialEntry,
   onClose,
   onSave,
 }) => {
-  const [date, setDate] = useState(defaultDate);
-  const [varietyId, setVarietyId] = useState('rose_imp');
-  const [units, setUnits] = useState<number>(10);
-  const [reason, setReason] = useState('Damaged stems in transit / chiller');
+  const isEditing = Boolean(initialEntry);
+  const flowerVarieties = useMemo(
+    () => state.varieties.filter((v) => !v.isService),
+    [state.varieties]
+  );
+  const defaultVarietyId =
+    initialEntry?.varietyId ||
+    (flowerVarieties.some((v) => v.id === 'rose_imp')
+      ? 'rose_imp'
+      : flowerVarieties[0]?.id || 'rose_imp');
+
+  const [date, setDate] = useState(initialEntry?.date || defaultDate);
+  const [varietyId, setVarietyId] = useState(defaultVarietyId);
+  const [color, setColor] = useState(initialEntry?.color || '');
+  const [units, setUnits] = useState<number>(initialEntry?.units ?? 10);
+  const [unitCostInput, setUnitCostInput] = useState<string>(() => {
+    if (typeof initialEntry?.unitCost === 'number') return String(initialEntry.unitCost);
+    const suggested = getSuggestedWastageUnitCost(state, defaultVarietyId);
+    return suggested > 0 ? String(suggested) : '';
+  });
+  const [costTouched, setCostTouched] = useState<boolean>(
+    typeof initialEntry?.unitCost === 'number'
+  );
+  const [category, setCategory] = useState<WastageCategory>(
+    initialEntry?.category || 'Transit Damage'
+  );
+  const [stage, setStage] = useState<WastageStage>(initialEntry?.stage || 'Chiller Storage');
+  const [supplierOrAwb, setSupplierOrAwb] = useState(initialEntry?.supplierOrAwb || '');
+  const [actionTaken, setActionTaken] = useState<WastageAction>(
+    initialEntry?.actionTaken || 'Discarded'
+  );
+  const [reportedBy, setReportedBy] = useState(initialEntry?.reportedBy || '');
+  const [reason, setReason] = useState(
+    initialEntry?.reason ?? 'Damaged stems in transit / chiller'
+  );
+  const [notes, setNotes] = useState(initialEntry?.notes || '');
+  const [proof, setProof] = useState<ProofAttachment | undefined>(initialEntry?.proof);
+  const [uploadingProof, setUploadingProof] = useState(false);
+
+  const stockBalanceMap = useMemo(() => {
+    const rows = computeStockReconciliation(state);
+    return new Map(rows.map((r) => [r.variety.id, r.closingBalance]));
+  }, [state]);
+
+  const supplierSuggestions = useMemo(() => {
+    const list: string[] = [];
+    const seen = new Set<string>();
+    const add = (val: string) => {
+      const trimmed = val.trim();
+      if (!trimmed || seen.has(trimmed.toLowerCase())) return;
+      seen.add(trimmed.toLowerCase());
+      list.push(trimmed);
+    };
+    state.purchases
+      .slice()
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, 25)
+      .forEach((p) => {
+        if (p.awbNo?.trim()) {
+          add(`${p.supplier} · AWB ${p.awbNo.trim()}`);
+        }
+        add(p.supplier);
+      });
+    state.config.suppliers.forEach((s) => add(s));
+    return list;
+  }, [state.purchases, state.config.suppliers]);
+
+  const availableStems = useMemo(() => {
+    const base = stockBalanceMap.get(varietyId) ?? 0;
+    if (initialEntry && initialEntry.varietyId === varietyId) {
+      return base + initialEntry.units;
+    }
+    return base;
+  }, [stockBalanceMap, varietyId, initialEntry]);
+
+  const parsedUnitCost = useMemo(() => {
+    const trimmed = unitCostInput.trim();
+    if (!trimmed) return undefined;
+    const n = Number(trimmed);
+    return Number.isFinite(n) && n >= 0 ? n : undefined;
+  }, [unitCostInput]);
+
+  const fallbackRate = useMemo(
+    () => state.varieties.find((v) => v.id === varietyId)?.defaultRate ?? 0,
+    [state.varieties, varietyId]
+  );
+
+  const effectiveRate = parsedUnitCost ?? fallbackRate;
+  const estimatedLoss = Math.max(0, (units || 0) * effectiveRate);
+  const exceedsStock = units > 0 && units > availableStems;
+
+  const handleVarietyChange = (nextId: string) => {
+    setVarietyId(nextId);
+    if (!costTouched) {
+      const suggested = getSuggestedWastageUnitCost(state, nextId);
+      setUnitCostInput(suggested > 0 ? String(suggested) : '');
+    }
+  };
+
+  const handleCancel = () => {
+    if (proof && proof.id !== initialEntry?.proof?.id) {
+      void deleteProofImage(proof.id).catch(() => {
+        // Non-fatal orphan cleanup
+      });
+    }
+    onClose();
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (units <= 0) return;
-    onSave({
-      id: `waste_${Date.now()}`,
+    if (uploadingProof || units <= 0) return;
+
+    const entry: WastageEntry = {
+      id: initialEntry?.id || `waste_${Date.now()}`,
       date,
       varietyId,
-      units,
-      reason: reason.trim() || 'Wastage',
-    });
+      units: Math.round(units),
+      reason: reason.trim() || category || 'Wastage',
+      category,
+      stage,
+      actionTaken,
+    };
+
+    const trimmedColor = color.trim().slice(0, 80);
+    if (trimmedColor) entry.color = trimmedColor;
+
+    const trimmedSupplier = supplierOrAwb.trim().slice(0, 120);
+    if (trimmedSupplier) entry.supplierOrAwb = trimmedSupplier;
+
+    if (parsedUnitCost !== undefined) {
+      entry.unitCost = Math.round(parsedUnitCost * 100) / 100;
+    }
+
+    const trimmedReporter = reportedBy.trim().slice(0, 80);
+    if (trimmedReporter) entry.reportedBy = trimmedReporter;
+
+    const trimmedNotes = notes.trim().slice(0, 1000);
+    if (trimmedNotes) entry.notes = trimmedNotes;
+
+    if (proof) entry.proof = proof;
+
+    onSave(entry);
     onClose();
   };
 
@@ -1284,16 +1421,22 @@ export const NewWastageModal: React.FC<NewWastageModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
+        className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-slate-800 bg-slate-900 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-xl sm:p-6"
       >
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div>
-            <h3 className="font-display text-lg font-bold text-white">Log Flower Wastage</h3>
-            <p className="text-xs text-slate-400">Deducts damaged stems from active inventory</p>
+            <h3 className="font-display text-lg font-bold text-white">
+              {isEditing ? 'Edit Wastage Entry' : 'Log Flower Wastage'}
+            </h3>
+            <p className="text-xs text-slate-400">
+              {isEditing
+                ? 'Update damage details, valuation, or claim status · Stock adjusts automatically'
+                : 'Deducts damaged stems from active chiller inventory & tracks loss value'}
+            </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCancel}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
             <X className="h-4 w-4" />
@@ -1301,67 +1444,257 @@ export const NewWastageModal: React.FC<NewWastageModalProps> = ({
         </div>
 
         <div className="mt-4 space-y-3.5">
-          <div>
-            <label className="block text-xs font-semibold text-slate-300">Date</label>
-            <input
-              type="date"
-              required
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className={inputClass}
-            />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300">Date</label>
+              <input
+                type="date"
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-300">Flower Variety</label>
+              <select
+                value={varietyId}
+                onChange={(e) => handleVarietyChange(e.target.value)}
+                className={selectClass}
+              >
+                {flowerVarieties.map((v) => {
+                  const baseBal = stockBalanceMap.get(v.id) ?? 0;
+                  const avail =
+                    initialEntry && initialEntry.varietyId === v.id
+                      ? baseBal + initialEntry.units
+                      : baseBal;
+                  return (
+                    <option key={v.id} value={v.id}>
+                      {v.name} (Avail: {formatNumber(avail)})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-300">Flower Variety</label>
-            <select
-              value={varietyId}
-              onChange={(e) => setVarietyId(e.target.value)}
-              className={selectClass}
-            >
-              {state.varieties
-                .filter((v) => !v.isService)
-                .map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300">
+                Color / Grade <span className="font-normal text-slate-500">(optional)</span>
+              </label>
+              <input
+                type="text"
+                maxLength={80}
+                list="wastage-color-suggestions"
+                placeholder="e.g. Red, White, 50cm"
+                value={color}
+                onChange={(e) => setColor(e.target.value)}
+                className={inputClass}
+              />
+              <datalist id="wastage-color-suggestions">
+                {WASTAGE_COLOR_SUGGESTIONS.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-300">Wasted Stems</label>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                required
+                value={units || ''}
+                onChange={(e) => setUnits(Math.max(0, Number(e.target.value) || 0))}
+                className={`${inputClass} text-right font-mono tabular-nums`}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-300">
+                Cost / Stem (PKR)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                placeholder={fallbackRate > 0 ? `Est. ${fallbackRate}` : '0'}
+                value={unitCostInput}
+                onChange={(e) => {
+                  setCostTouched(true);
+                  setUnitCostInput(e.target.value);
+                }}
+                className={`${inputClass} text-right font-mono tabular-nums`}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs">
+            <span className="text-slate-400">
+              Chiller available:{' '}
+              <span className="font-mono font-semibold text-slate-200 tabular-nums">
+                {formatNumber(availableStems)} stems
+              </span>
+            </span>
+            <span className="text-slate-400">
+              {parsedUnitCost === undefined ? 'Est. Loss' : 'Loss Value'}:{' '}
+              <span className="font-mono font-semibold text-rose-400 tabular-nums">
+                PKR {formatPKR(estimatedLoss)}
+              </span>
+            </span>
+          </div>
+
+          {exceedsStock && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+              Heads up: {formatNumber(units)} stems exceeds current chiller balance (
+              {formatNumber(availableStems)}). Saving will set this variety&apos;s balance to{' '}
+              <span className="font-mono font-semibold">
+                {formatNumber(availableStems - units)}
+              </span>{' '}
+              stems.
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300">Damage Category</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as WastageCategory)}
+                className={selectClass}
+              >
+                {WASTAGE_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
                   </option>
                 ))}
-            </select>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-300">Stage / Location</label>
+              <select
+                value={stage}
+                onChange={(e) => setStage(e.target.value as WastageStage)}
+                className={selectClass}
+              >
+                {WASTAGE_STAGES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300">
+                Supplier / AWB # <span className="font-normal text-slate-500">(optional)</span>
+              </label>
+              <input
+                type="text"
+                maxLength={120}
+                list="wastage-supplier-suggestions"
+                placeholder="e.g. Kap Lok · AWB 176-4829"
+                value={supplierOrAwb}
+                onChange={(e) => setSupplierOrAwb(e.target.value)}
+                className={inputClass}
+              />
+              <datalist id="wastage-supplier-suggestions">
+                {supplierSuggestions.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-300">
+                Action / Disposal
+              </label>
+              <select
+                value={actionTaken}
+                onChange={(e) => setActionTaken(e.target.value as WastageAction)}
+                className={selectClass}
+              >
+                {WASTAGE_ACTIONS.map((act) => (
+                  <option key={act} value={act}>
+                    {act}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300">Reason Summary</label>
+              <input
+                type="text"
+                maxLength={500}
+                placeholder="e.g. Bent necks & bruised petals on arrival"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-300">
+                Reported / Checked By{' '}
+                <span className="font-normal text-slate-500">(optional)</span>
+              </label>
+              <input
+                type="text"
+                maxLength={80}
+                placeholder="Staff name"
+                value={reportedBy}
+                onChange={(e) => setReportedBy(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="block text-xs font-semibold text-slate-300">Wasted Stems</label>
-            <input
-              type="number"
-              min={1}
-              required
-              value={units}
-              onChange={(e) => setUnits(Number(e.target.value) || 0)}
-              className={`${inputClass} text-right font-mono tabular-nums`}
+            <label className="block text-xs font-semibold text-slate-300">
+              Detailed Notes / Claim Remarks{' '}
+              <span className="font-normal text-slate-500">(optional)</span>
+            </label>
+            <textarea
+              rows={2}
+              maxLength={1000}
+              placeholder="Box condition, temperature readings, supplier claim ref, or partial salvage details..."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className={`${inputClass} resize-y`}
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-300">Reason</label>
-            <input
-              type="text"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className={inputClass}
-            />
-          </div>
+
+          <ProofPickerField
+            label="Damage Photo Proof (Optional)"
+            helperText="Attach box / flower photo for supplier claims"
+            proof={proof}
+            preserveProofId={initialEntry?.proof?.id}
+            onChange={setProof}
+            onBusyChange={setUploadingProof}
+          />
         </div>
 
         <div className="mt-6 flex justify-end gap-2 border-t border-slate-800 pt-4">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCancel}
             className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-500"
+            disabled={uploadingProof || units <= 0}
+            className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
           >
-            Record Wastage
+            {uploadingProof
+              ? 'Uploading Photo...'
+              : isEditing
+                ? 'Save Changes'
+                : 'Record Wastage'}
           </button>
         </div>
       </form>
