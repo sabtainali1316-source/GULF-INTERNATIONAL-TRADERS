@@ -2616,11 +2616,13 @@ export function buildStockCalculatorReportHtml(
     unit: string;
     notes: string;
     inStockOnly: boolean;
+    reportHeading?: string;
     categories: StockCalculatorCategoryReport[];
   }
 ): string {
-  const { reportDate, unit, notes, inStockOnly, categories } = options;
+  const { reportDate, unit, notes, inStockOnly, reportHeading, categories } = options;
   const safeUnit = escapeHtml(unit);
+  const heading = reportHeading?.trim() || 'Flower Stock Report (Stock Calculator)';
 
   const catTotals = categories.map((cat) => {
     const total = Math.round(cat.items.reduce((s, i) => s + (i.quantity || 0), 0) * 100) / 100;
@@ -2633,29 +2635,67 @@ export function buildStockCalculatorReportHtml(
   const grandLedger =
     Math.round(catTotals.reduce((s, c) => s + c.ledgerStock, 0) * 100) / 100;
 
-  const kpiCards = [
-    ...catTotals.map(
-      (c) => `
+  let kpiGridStyle = '';
+  let kpiCards = '';
+
+  if (catTotals.length === 1) {
+    const only = catTotals[0];
+    const diff = Math.round((only.total - only.ledgerStock) * 100) / 100;
+    const diffText =
+      only.total === 0
+        ? '—'
+        : diff === 0
+          ? 'Matched'
+          : `${diff > 0 ? '+' : ''}${formatNumber(diff)}`;
+
+    kpiCards = `
       <div class="kpi-card">
-        <div class="kpi-label">${escapeHtml(c.title)}</div>
-        <div class="kpi-value">${formatNumber(c.total)} ${safeUnit}</div>
-        <div class="meta-label">${c.active} active · Ledger: ${formatNumber(c.ledgerStock)}</div>
-      </div>`
-    ),
-    `
-    <div class="kpi-card">
-      <div class="kpi-label">Grand Total Stock</div>
-      <div class="kpi-value">${formatNumber(grandTotal)} ${safeUnit}</div>
-      <div class="meta-label">Ledger Ref: ${formatNumber(grandLedger)}</div>
-    </div>`,
-  ].join('');
+        <div class="kpi-label">${escapeHtml(only.title)} Total</div>
+        <div class="kpi-value">${formatNumber(only.total)} ${safeUnit}</div>
+        <div class="meta-label">Included in print</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Colors Included</div>
+        <div class="kpi-value">${only.active} / ${only.items.length}</div>
+        <div class="meta-label">Active of selected</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ledger Stock Ref</div>
+        <div class="kpi-value">${formatNumber(only.ledgerStock)}</div>
+        <div class="meta-label">Closing balance</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Variance</div>
+        <div class="kpi-value">${diffText}</div>
+        <div class="meta-label">Print vs ledger</div>
+      </div>`;
+  } else {
+    const colCount = Math.min(Math.max(catTotals.length + 1, 2), 4);
+    kpiGridStyle = ` style="grid-template-columns: repeat(${colCount}, 1fr);"`;
+    kpiCards = [
+      ...catTotals.map(
+        (c) => `
+        <div class="kpi-card">
+          <div class="kpi-label">${escapeHtml(c.title)}</div>
+          <div class="kpi-value">${formatNumber(c.total)} ${safeUnit}</div>
+          <div class="meta-label">${c.active} active · Ledger: ${formatNumber(c.ledgerStock)}</div>
+        </div>`
+      ),
+      `
+      <div class="kpi-card">
+        <div class="kpi-label">Selected Total</div>
+        <div class="kpi-value">${formatNumber(grandTotal)} ${safeUnit}</div>
+        <div class="meta-label">Ledger Ref: ${formatNumber(grandLedger)}</div>
+      </div>`,
+    ].join('');
+  }
 
   const sectionTables = catTotals
     .map((cat) => {
       const rows = inStockOnly ? cat.items.filter((i) => i.quantity > 0) : cat.items;
       const bodyRows =
         rows.length === 0
-          ? `<tr><td colspan="4" class="empty">No ${escapeHtml(cat.title.toLowerCase())} counted (0 ${safeUnit}).</td></tr>`
+          ? `<tr><td colspan="4" class="empty">No selected ${escapeHtml(cat.title.toLowerCase())} with stock (0 ${safeUnit}).</td></tr>`
           : rows
               .map((item, idx) => {
                 const share =
@@ -2692,7 +2732,7 @@ export function buildStockCalculatorReportHtml(
           <tbody>${bodyRows}</tbody>
           <tfoot>
             <tr>
-              <td colspan="2">${escapeHtml(cat.title)} Subtotal (Ledger Ref: ${formatNumber(cat.ledgerStock)} · Variance: ${diffText})</td>
+              <td colspan="2">${escapeHtml(cat.title)} Subtotal (${rows.length} listed · Ledger Ref: ${formatNumber(cat.ledgerStock)} · Variance: ${diffText})</td>
               <td class="num">${formatNumber(cat.total)}</td>
               <td class="num">${cat.total > 0 ? '100%' : '—'}</td>
             </tr>
@@ -2705,24 +2745,36 @@ export function buildStockCalculatorReportHtml(
     ? `<div style="margin-top:12px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;"><strong>Notes:</strong> ${escapeHtml(notes.trim())}</div>`
     : '';
 
+  const summaryBlock =
+    catTotals.length === 1
+      ? `
+      <div class="summary-box">
+        <div class="summary-row total">
+          <span>${escapeHtml(catTotals[0].title)} Total</span>
+          <span class="num">${formatNumber(catTotals[0].total)} ${safeUnit}</span>
+        </div>
+      </div>`
+      : `
+      <div class="summary-box">
+        ${catTotals
+          .map(
+            (c) => `
+            <div class="summary-row">
+              <span>${escapeHtml(c.title)}</span>
+              <span class="num">${formatNumber(c.total)} ${safeUnit}</span>
+            </div>`
+          )
+          .join('')}
+        <div class="summary-row total">
+          <span>Total Selected Stock</span>
+          <span class="num">${formatNumber(grandTotal)} ${safeUnit}</span>
+        </div>
+      </div>`;
+
   const body = `
-    <div class="kpi-grid">${kpiCards}</div>
+    <div class="kpi-grid"${kpiGridStyle}>${kpiCards}</div>
     ${sectionTables}
-    <div class="summary-box">
-      ${catTotals
-        .map(
-          (c) => `
-          <div class="summary-row">
-            <span>${escapeHtml(c.title)}</span>
-            <span class="num">${formatNumber(c.total)} ${safeUnit}</span>
-          </div>`
-        )
-        .join('')}
-      <div class="summary-row total">
-        <span>Grand Total</span>
-        <span class="num">${formatNumber(grandTotal)} ${safeUnit}</span>
-      </div>
-    </div>
+    ${summaryBlock}
     ${notesBlock}
     <div class="footer-sign">
       <div class="sign-line">Counted By</div>
@@ -2732,8 +2784,8 @@ export function buildStockCalculatorReportHtml(
 
   return wrapPrintableDocument(
     state,
-    `Stock Report - ${formatDisplayDate(reportDate)}`,
-    'Flower Stock Report (Stock Calculator)',
+    `${heading} - ${formatDisplayDate(reportDate)}`,
+    heading,
     'Report Date',
     `${formatDisplayDate(reportDate)} · ${unit}`,
     body
