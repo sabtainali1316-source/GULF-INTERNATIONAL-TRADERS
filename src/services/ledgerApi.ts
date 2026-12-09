@@ -119,9 +119,24 @@ export function normalizeLedgerState(raw: LedgerState): LedgerState {
       expenseCategories: Array.isArray(raw.config?.expenseCategories)
         ? raw.config.expenseCategories
         : DECEMBER_2026_SEED.config.expenseCategories,
-      suppliers: Array.isArray(raw.config?.suppliers)
-        ? raw.config.suppliers
-        : DECEMBER_2026_SEED.config.suppliers,
+      suppliers: (() => {
+        const seen = new Set<string>();
+        const merged: string[] = [];
+        const addSupplier = (value: unknown) => {
+          if (typeof value !== 'string') return;
+          const trimmed = value.trim();
+          if (!trimmed) return;
+          const key = trimmed.toLowerCase();
+          if (seen.has(key)) return;
+          seen.add(key);
+          merged.push(trimmed);
+        };
+        if (Array.isArray(raw.config?.suppliers)) {
+          raw.config.suppliers.forEach(addSupplier);
+        }
+        DECEMBER_2026_SEED.config.suppliers.forEach(addSupplier);
+        return merged;
+      })(),
     },
     varieties,
     parties,

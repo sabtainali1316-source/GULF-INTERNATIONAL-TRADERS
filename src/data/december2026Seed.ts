@@ -31,7 +31,7 @@ export const DECEMBER_2026_SEED: LedgerState = {
       'P.T.C.L Bill',
       'Camera Bill',
     ],
-    suppliers: ['Malaysia', 'Kap Lok', 'Fresh Ex'],
+    suppliers: ['Malaysia', 'Kap Lok', 'Fresh Ex', 'Kenya'],
   },
   varieties: [
     { id: 'chrys_imp', name: 'Chrys Imp', shortLabel: 'Chrysanthemum', defaultRate: 240, openingStock: 0 },

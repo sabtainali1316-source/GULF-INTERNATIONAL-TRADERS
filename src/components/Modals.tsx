@@ -1113,14 +1113,26 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
               onChange={(e) => setSupplier(e.target.value)}
               className={selectClass}
             >
-              {!state.config.suppliers.includes(supplier) && supplier && (
-                <option value={supplier}>{supplier}</option>
-              )}
-              {state.config.suppliers.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
+              {(() => {
+                const seen = new Set<string>();
+                const options: string[] = [];
+                const pushUnique = (name: string) => {
+                  const trimmed = name.trim();
+                  if (!trimmed) return;
+                  const key = trimmed.toLowerCase();
+                  if (seen.has(key)) return;
+                  seen.add(key);
+                  options.push(trimmed);
+                };
+                state.config.suppliers.forEach(pushUnique);
+                pushUnique('Kenya');
+                if (supplier) pushUnique(supplier);
+                return options.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ));
+              })()}
             </select>
           </div>
           <div>

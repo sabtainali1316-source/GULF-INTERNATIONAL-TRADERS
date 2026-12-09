@@ -6,7 +6,7 @@ export type DepositMode = 'Cash Deposit' | 'Online Transfer';
 
 export type PaymentMethod = 'Cash' | 'JazzCash' | 'BAH' | 'MBL' | 'Discount';
 
-export type PurchaseSupplier = 'Malaysia' | 'Kap Lok' | 'Fresh Ex' | string;
+export type PurchaseSupplier = 'Malaysia' | 'Kap Lok' | 'Fresh Ex' | 'Kenya' | string;
 
 export interface ProofAttachment {
   id: string;
