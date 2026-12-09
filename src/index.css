@@ -234,3 +234,364 @@
     background: #ffffff !important;
   }
 }
+
+/* ==================== LIGHT THEME OVERRIDES (html.light) ==================== */
+html.light {
+  color-scheme: light;
+}
+
+html.light body {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+html.light ::selection {
+  background-color: rgba(16, 185, 129, 0.2);
+  color: #064e3b;
+}
+
+/* Scrollbars in light mode */
+html.light *::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+html.light *::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-color: #f1f5f9;
+}
+
+html.light *::-webkit-scrollbar-thumb:hover {
+  background: #059669;
+}
+
+html.light *::-webkit-scrollbar-corner {
+  background: #f1f5f9;
+}
+
+html.light aside *::-webkit-scrollbar-track,
+html.light main *::-webkit-scrollbar-track,
+html.light form::-webkit-scrollbar-track,
+html.light form *::-webkit-scrollbar-track {
+  background: #ffffff;
+}
+
+html.light aside *::-webkit-scrollbar-thumb,
+html.light main *::-webkit-scrollbar-thumb,
+html.light form::-webkit-scrollbar-thumb,
+html.light form *::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-color: #ffffff;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  html.light * {
+    scrollbar-color: #cbd5e1 #f1f5f9;
+  }
+  html.light aside *,
+  html.light main *,
+  html.light form,
+  html.light form * {
+    scrollbar-color: #cbd5e1 #ffffff;
+  }
+}
+
+/* Range sliders in light mode */
+html.light input[type="range"] {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+}
+
+html.light input[type="range"]::-webkit-slider-runnable-track {
+  background: #e2e8f0;
+}
+
+html.light input[type="range"]::-webkit-slider-thumb {
+  border-color: #ffffff;
+}
+
+html.light input[type="range"]::-moz-range-track {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+}
+
+html.light input[type="range"]::-moz-range-thumb {
+  border-color: #ffffff;
+}
+
+/* Canvas, cards, sidebar, header, inputs & nested surfaces */
+html.light .bg-slate-950 {
+  background-color: #f1f5f9;
+}
+
+html.light .bg-slate-950\/30 {
+  background-color: rgba(241, 245, 249, 0.55);
+}
+
+html.light .bg-slate-950\/40 {
+  background-color: rgba(241, 245, 249, 0.7);
+}
+
+html.light .bg-slate-950\/45,
+html.light .bg-slate-950\/50,
+html.light .bg-slate-950\/60,
+html.light .bg-slate-950\/70,
+html.light .bg-slate-950\/75,
+html.light .bg-slate-950\/80 {
+  background-color: #f8fafc;
+}
+
+/* Keep modal & drawer backdrops properly dimmed in light mode */
+html.light .fixed.inset-0.bg-slate-950\/45 {
+  background-color: rgba(15, 23, 42, 0.35);
+}
+
+html.light .fixed.inset-0.bg-slate-950\/75,
+html.light .fixed.inset-0.bg-slate-950\/80,
+html.light .fixed.inset-0.bg-slate-950\/85 {
+  background-color: rgba(15, 23, 42, 0.52);
+}
+
+html.light .bg-slate-900 {
+  background-color: #ffffff;
+}
+
+html.light .bg-slate-900\/95 {
+  background-color: rgba(255, 255, 255, 0.95);
+}
+
+html.light .bg-slate-900\/80 {
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+html.light .bg-slate-900\/70 {
+  background-color: rgba(248, 250, 252, 0.95);
+}
+
+html.light .bg-slate-800 {
+  background-color: #e2e8f0;
+}
+
+html.light .bg-slate-800\/80,
+html.light .bg-slate-800\/70 {
+  background-color: #e2e8f0;
+}
+
+html.light .bg-slate-800\/95 {
+  background-color: rgba(15, 23, 42, 0.94);
+}
+
+html.light .bg-slate-700 {
+  background-color: #cbd5e1;
+}
+
+html.light .hover\:bg-slate-950:hover {
+  background-color: #e2e8f0;
+}
+
+html.light .hover\:bg-slate-800:hover {
+  background-color: #e2e8f0;
+}
+
+html.light .hover\:bg-slate-800\/30:hover,
+html.light .hover\:bg-slate-800\/40:hover,
+html.light .hover\:bg-slate-800\/60:hover {
+  background-color: rgba(241, 245, 249, 0.9);
+}
+
+html.light .hover\:bg-slate-800\/90:hover {
+  background-color: #f1f5f9;
+}
+
+html.light .hover\:bg-slate-700:hover {
+  background-color: #cbd5e1;
+}
+
+html.light .focus\:bg-slate-800:focus {
+  background-color: #f1f5f9;
+}
+
+/* Shadows in light mode */
+html.light .shadow-slate-950\/80 {
+  --tw-shadow-color: rgba(15, 23, 42, 0.16);
+}
+
+/* Borders & dividers */
+html.light .border-slate-800,
+html.light .border-slate-800\/80,
+html.light .border-slate-800\/70 {
+  border-color: #e2e8f0;
+}
+
+html.light .border-slate-700,
+html.light .border-slate-700\/90,
+html.light .border-slate-700\/80 {
+  border-color: #cbd5e1;
+}
+
+html.light .border-slate-600 {
+  border-color: #94a3b8;
+}
+
+html.light .hover\:border-slate-700:hover {
+  border-color: #94a3b8;
+}
+
+html.light .divide-slate-800 > :not(:last-child),
+html.light .divide-slate-800\/80 > :not(:last-child),
+html.light .divide-slate-800\/70 > :not(:last-child) {
+  border-color: #e2e8f0;
+}
+
+/* Neutral text hierarchy */
+html.light .text-slate-100 {
+  color: #0f172a;
+}
+
+html.light .text-slate-200 {
+  color: #1e293b;
+}
+
+html.light .text-slate-300 {
+  color: #334155;
+}
+
+html.light .text-slate-400 {
+  color: #475569;
+}
+
+html.light .text-slate-500 {
+  color: #64748b;
+}
+
+html.light .text-slate-600 {
+  color: #64748b;
+}
+
+html.light .placeholder\:text-slate-500::placeholder,
+html.light .placeholder\:text-slate-600::placeholder {
+  color: #94a3b8;
+}
+
+html.light .hover\:text-slate-200:hover {
+  color: #0f172a;
+}
+
+html.light .hover\:text-slate-300:hover {
+  color: #1e293b;
+}
+
+/* Headings & labels using text-white become slate-900 in light mode,
+   while text-white on solid accent buttons & dark toast stays pure white */
+html.light .text-white {
+  color: #0f172a;
+}
+
+html.light .hover\:text-white:hover {
+  color: #0f172a;
+}
+
+html.light .bg-emerald-600.text-white,
+html.light .bg-emerald-500.text-white,
+html.light .bg-amber-600.text-white,
+html.light .bg-rose-600.text-white,
+html.light .bg-red-600.text-white,
+html.light .bg-sky-600.text-white,
+html.light .bg-slate-800\/95.text-white,
+html.light :is(.bg-emerald-600, .bg-emerald-500, .bg-amber-600, .bg-rose-600, .bg-red-600, .bg-sky-600, .bg-slate-800\/95) .text-white,
+html.light .hover\:bg-emerald-600:hover.text-white,
+html.light .hover\:bg-emerald-600:hover.hover\:text-white,
+html.light .hover\:bg-emerald-600:hover .text-white {
+  color: #ffffff;
+}
+
+html.light .focus\:ring-offset-slate-950:focus {
+  --tw-ring-offset-color: #f1f5f9;
+}
+
+/* Semantic accent text & borders tuned for crisp readability on light surfaces */
+html.light .text-emerald-200,
+html.light .text-emerald-300 {
+  color: #047857;
+}
+
+html.light .text-emerald-200\/80,
+html.light .text-emerald-200\/75 {
+  color: rgba(4, 120, 87, 0.85);
+}
+
+html.light .text-emerald-400,
+html.light .hover\:text-emerald-300:hover,
+html.light .hover\:text-emerald-400:hover,
+html.light .group:hover .group-hover\:text-emerald-400 {
+  color: #059669;
+}
+
+html.light .border-emerald-500\/20,
+html.light .border-emerald-500\/25,
+html.light .border-emerald-500\/30,
+html.light .border-emerald-500\/40 {
+  border-color: rgba(5, 150, 105, 0.35);
+}
+
+html.light .text-amber-200,
+html.light .text-amber-200\/90,
+html.light .text-amber-300,
+html.light .text-amber-300\/90,
+html.light .hover\:text-amber-300:hover {
+  color: #b45309;
+}
+
+html.light .text-amber-400 {
+  color: #d97706;
+}
+
+html.light .border-amber-500\/30,
+html.light .border-amber-500\/40 {
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+html.light .text-rose-200,
+html.light .text-rose-300,
+html.light .hover\:text-rose-200:hover,
+html.light .hover\:text-rose-300:hover {
+  color: #be123c;
+}
+
+html.light .text-rose-400,
+html.light .text-rose-400\/80,
+html.light .hover\:text-rose-400:hover {
+  color: #e11d48;
+}
+
+html.light .border-rose-500\/30,
+html.light .border-rose-500\/35 {
+  border-color: rgba(225, 29, 72, 0.35);
+}
+
+html.light .text-sky-300,
+html.light .text-sky-400,
+html.light .hover\:text-sky-400:hover {
+  color: #0369a1;
+}
+
+html.light .border-sky-500\/30,
+html.light .border-sky-500\/35 {
+  border-color: rgba(2, 132, 199, 0.35);
+}
+
+html.light .text-purple-300 {
+  color: #7e22ce;
+}
+
+html.light .border-purple-500\/30 {
+  border-color: rgba(147, 51, 234, 0.32);
+}
+
+html.light .text-teal-300 {
+  color: #0f766e;
+}
+
+html.light .border-teal-500\/30 {
+  border-color: rgba(13, 148, 136, 0.32);
+}
+

@@ -13,12 +13,14 @@ import {
   Loader2,
   LogOut,
   Menu,
+  Moon,
   Plus,
   Printer,
   ReceiptText,
   RotateCcw,
   Save,
   ShoppingBag,
+  Sun,
   Truck,
   Upload,
   Users,
@@ -140,10 +142,32 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('gulf_ledger_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const [printDoc, setPrintDoc] = useState<PrintDocument | null>(null);
   const printHandlerRef = useRef<(() => void) | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const savedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const isLight = theme === 'light';
+    document.documentElement.classList.toggle('light', isLight);
+    document.documentElement.classList.toggle('dark', !isLight);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', isLight ? '#f1f5f9' : '#020617');
+    }
+    try {
+      localStorage.setItem('gulf_ledger_theme', theme);
+    } catch {
+      // Non-fatal storage access issue
+    }
+  }, [theme]);
 
   // Keep workingDate synced with Asia/Karachi (PKT, UTC+5) midnight rollover unless user manually picked another date
   const syncKarachiClock = useCallback((forceSnap = false) => {
@@ -1545,6 +1569,42 @@ export default function App() {
                   Today
                 </button>
               )}
+            </div>
+            <div
+              role="group"
+              aria-label="Color theme"
+              className="inline-flex h-9 shrink-0 items-center rounded-lg border border-slate-700 bg-slate-950 p-0.5 sm:h-auto"
+            >
+              <button
+                type="button"
+                onClick={() => setTheme('light')}
+                aria-pressed={theme === 'light'}
+                aria-label="Light theme"
+                title="Switch to Light theme"
+                className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition sm:px-2.5 ${
+                  theme === 'light'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Sun className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">Light</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('dark')}
+                aria-pressed={theme === 'dark'}
+                aria-label="Dark theme"
+                title="Switch to Dark theme"
+                className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition sm:px-2.5 ${
+                  theme === 'dark'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Moon className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">Dark</span>
+              </button>
             </div>
             <button
               onClick={() => void handleSaveAllData()}
