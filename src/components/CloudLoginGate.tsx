@@ -6,7 +6,6 @@ import {
   LogOut,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
 } from 'lucide-react';
 
 interface CloudLoginGateProps {
@@ -41,6 +40,24 @@ const GoogleMark: React.FC = () => (
   </svg>
 );
 
+const BrandMonogram: React.FC = () => (
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-5 w-5">
+    <path
+      d="M12 3L19 7.5V16.5L12 21L5 16.5V7.5L12 3Z"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M12 7.5V16.5M8.5 10.5L12 13L15.5 10.5"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
   user,
   busy,
@@ -56,14 +73,18 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
   const isVerifiedAwaitingSync = Boolean(user && user.emailVerified && !unauthorized);
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-slate-950 px-4 py-6 text-slate-100">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl sm:p-8">
-        <div className="flex items-center gap-3 border-b border-slate-800 pb-5">
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-slate-950 px-4 py-8 text-slate-100">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-gradient-to-b from-emerald-500/10 via-emerald-500/[0.03] to-transparent"
+      />
+      <div className="relative w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-7 shadow-2xl sm:p-9">
+        <div className="flex items-center gap-3.5 border-b border-slate-800 pb-6">
           <div
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
               isBlockedAccount
                 ? 'border-rose-500/30 bg-rose-500/10 text-rose-400'
-                : 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
+                : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
             }`}
           >
             {isVerifiedAwaitingSync && syncing ? (
@@ -71,19 +92,19 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
             ) : isBlockedAccount ? (
               <ShieldAlert className="h-5 w-5" />
             ) : (
-              <ShieldCheck className="h-5 w-5" />
+              <BrandMonogram />
             )}
           </div>
           <div className="min-w-0">
-            <p className="truncate font-display text-base font-bold tracking-tight text-white">
+            <p className="truncate font-display text-base font-bold tracking-[-0.015em] text-white">
               Gulf International Traders
             </p>
-            <p className="truncate text-xs text-slate-400">Lahore Branch</p>
+            <p className="truncate text-xs font-medium text-slate-400">Lahore Branch</p>
           </div>
         </div>
 
         <div className="mt-6">
-          <h1 className="font-display text-xl font-bold text-white">
+          <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-white">
             {isVerifiedAwaitingSync && syncing
               ? 'Loading Your Ledger...'
               : unauthorized
@@ -92,7 +113,7 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
                   ? 'Verified Account Required'
                   : 'Sign In to Business Ledger'}
           </h1>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+          <p className="mt-2 text-xs leading-relaxed text-slate-400">
             {isVerifiedAwaitingSync && syncing
               ? `Signed in as ${user?.email || 'your Google account'}. Restoring your bills, balances, and cloud sync.`
               : unauthorized
@@ -104,9 +125,9 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
         </div>
 
         {!user && (
-          <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-3 text-xs leading-relaxed text-slate-300">
+          <div className="mt-5 flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3.5 text-xs leading-relaxed text-slate-300">
             <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] leading-relaxed text-slate-400">
               Sign in once per browser—your device stays signed in and keeps your ledger saved in
               the cloud automatically.
             </p>
@@ -114,23 +135,23 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
         )}
 
         {error && (
-          <div className="mt-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-300">
+          <div className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-300">
             {error}
           </div>
         )}
 
-        <div className="mt-6 space-y-2.5">
+        <div className="mt-7 space-y-2.5">
           {!user && (
             <button
               type="button"
               disabled={busy}
               onClick={() => void onSignIn()}
-              className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-xs">
                   <GoogleMark />
                 </span>
               )}
@@ -143,7 +164,7 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
               type="button"
               disabled={busy}
               onClick={() => void onSignOutCloud()}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
               <span>Switch Google Account</span>
@@ -156,7 +177,7 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => void onRetryRestore()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {busy ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -169,7 +190,7 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => void onSignOutCloud()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-60"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span className="truncate">Sign Out ({user?.email})</span>

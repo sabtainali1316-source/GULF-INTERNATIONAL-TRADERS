@@ -119,8 +119,8 @@ export const CashLedgerView: React.FC<CashLedgerViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Daily Cash Ledger Sheet */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
+      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4 sm:px-6">
           <div>
             <h2 className="font-display text-base font-semibold text-white">Daily Cash Ledger</h2>
             <p className="text-xs text-slate-400">
@@ -128,8 +128,8 @@ export const CashLedgerView: React.FC<CashLedgerViewProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-right">
-              <span className="block text-[11px] text-slate-400">Opening Balance</span>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2 text-right">
+              <span className="block text-[11px] font-medium text-slate-400">Opening Balance</span>
               {editingOpening ? (
                 <div className="mt-0.5 flex items-center gap-1">
                   <span className="text-[11px] font-medium text-slate-400">PKR</span>
@@ -143,13 +143,13 @@ export const CashLedgerView: React.FC<CashLedgerViewProps> = ({
                       if (e.key === 'Enter') commitOpeningEdit();
                       if (e.key === 'Escape') cancelOpeningEdit();
                     }}
-                    className="w-28 rounded border border-emerald-500 bg-slate-900 px-2 py-0.5 text-right font-mono text-sm font-semibold text-white focus:outline-none"
+                    className="w-28 rounded-lg border border-emerald-500 bg-slate-900 px-2 py-0.5 text-right font-mono text-sm font-semibold text-white focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={commitOpeningEdit}
                     title="Save opening balance"
-                    className="rounded bg-emerald-600 p-1 text-white hover:bg-emerald-500"
+                    className="rounded-lg bg-emerald-600 p-1 text-white hover:bg-emerald-500"
                   >
                     <Check className="h-3.5 w-3.5" />
                   </button>
@@ -157,7 +157,7 @@ export const CashLedgerView: React.FC<CashLedgerViewProps> = ({
                     type="button"
                     onClick={cancelOpeningEdit}
                     title="Cancel"
-                    className="rounded border border-slate-700 p-1 text-slate-300 hover:bg-slate-800"
+                    className="rounded-lg border border-slate-700 p-1 text-slate-300 hover:bg-slate-800"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -175,14 +175,14 @@ export const CashLedgerView: React.FC<CashLedgerViewProps> = ({
               )}
             </div>
             <div className="text-right">
-              <span className="text-xs text-slate-400">Current Closing Cash</span>
+              <span className="text-xs font-medium text-slate-400">Current Closing Cash</span>
               <p className="font-display text-lg font-bold text-emerald-400 tabular-nums">
                 PKR {formatPKR(closingCash)}
               </p>
             </div>
             <button
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 transition hover:bg-slate-700 whitespace-nowrap shrink-0"
             >
               <Printer className="h-3.5 w-3.5" />
               Print Report
@@ -312,13 +312,13 @@ export const CashLedgerView: React.FC<CashLedgerViewProps> = ({
       </div>
 
       {/* Individual Bank Deposits & Online Transfers Register */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
+      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4 sm:px-6">
           <div>
             <h2 className="font-display text-base font-semibold text-white">
               Bank Deposits &amp; Online Transfer Tranches
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400 tabular-nums">
               Itemized Bank Al Habib (BAH), Meezan Bank (MBL), JazzCash, and Counter Cash slips ({filteredDeposits.length} entries · Total PKR {formatPKR(filteredDepositSum)})
             </p>
           </div>
@@ -326,7 +326,7 @@ export const CashLedgerView: React.FC<CashLedgerViewProps> = ({
             <select
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-emerald-500 focus:outline-none"
+              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 transition focus:border-emerald-500 focus:outline-none"
             >
               <option value="ALL">All Dates</option>
               {dates.map((d) => (
@@ -338,7 +338,7 @@ export const CashLedgerView: React.FC<CashLedgerViewProps> = ({
             <select
               value={selectedChannel}
               onChange={(e) => setSelectedChannel(e.target.value as 'ALL' | DepositChannel)}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-emerald-500 focus:outline-none"
+              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 transition focus:border-emerald-500 focus:outline-none"
             >
               <option value="ALL">All Channels</option>
               <option value="BAH">Bank Al Habib (BAH)</option>
@@ -348,7 +348,7 @@ export const CashLedgerView: React.FC<CashLedgerViewProps> = ({
             </select>
             <button
               onClick={onOpenNewDeposit}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-500 whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               Log Deposit

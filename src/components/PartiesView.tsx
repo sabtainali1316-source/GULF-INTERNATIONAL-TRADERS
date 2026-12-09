@@ -134,52 +134,52 @@ export const PartiesView: React.FC<PartiesViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-slate-800 bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
+      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4 sm:px-6">
           <div>
             <h2 className="font-display text-base font-semibold text-white">
               Credit Parties &amp; Debtors
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400 tabular-nums">
               {filtered.length} accounts · Total Outstanding PKR {formatPKR(totals.closing)}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-500" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search Sr # or party..."
-                className="w-44 rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                className="w-48 rounded-xl border border-slate-700 bg-slate-950 py-1.5 pl-8.5 pr-3 text-xs text-slate-100 placeholder:text-slate-500 transition focus:border-emerald-500 focus:outline-none"
               />
             </div>
             <select
               value={filterMode}
               onChange={(e) => setFilterMode(e.target.value as 'ALL' | 'WITH_BALANCE')}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-emerald-500 focus:outline-none"
+              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 transition focus:border-emerald-500 focus:outline-none"
             >
               <option value="ALL">All Credit Parties</option>
               <option value="WITH_BALANCE">Outstanding Balance Only</option>
             </select>
             <button
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 transition hover:bg-slate-700 whitespace-nowrap shrink-0"
             >
               <Printer className="h-3.5 w-3.5" />
               Print Report
             </button>
             <button
               onClick={() => onOpenReceivePayment()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 transition hover:bg-slate-700 whitespace-nowrap shrink-0"
             >
               <Banknote className="h-3.5 w-3.5 text-emerald-400" />
               Receive Payment
             </button>
             <button
               onClick={onOpenAddParty}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-500 whitespace-nowrap shrink-0"
             >
               <UserPlus className="h-3.5 w-3.5" />
               Add Party

@@ -403,12 +403,12 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1">
+        <div className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1">
           <button
             onClick={() => setSubTab('STOCK')}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
               subTab === 'STOCK'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -416,9 +416,9 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
           </button>
           <button
             onClick={() => setSubTab('PURCHASES')}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
               subTab === 'PURCHASES'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -426,9 +426,9 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
           </button>
           <button
             onClick={() => setSubTab('WASTAGE')}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
               subTab === 'WASTAGE'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -436,9 +436,9 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
           </button>
           <button
             onClick={() => setSubTab('CALCULATOR')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
               subTab === 'CALCULATOR'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -447,9 +447,9 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
           </button>
           <button
             onClick={() => setSubTab('KARACHI')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
               subTab === 'KARACHI'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-400 hover:text-white'
             }`}
           >

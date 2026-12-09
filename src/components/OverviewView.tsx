@@ -271,13 +271,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     return parts.length > 0 ? parts.join(' · ') : 'No entries';
   };
 
+  const cashInflow = summary.receivedFromDebtors + summary.cashSales;
+
   return (
     <div className="space-y-6">
       {/* Date Filter & Print Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-5 py-4">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900 px-5 py-4">
+        <div className="flex flex-wrap items-center gap-4">
           <div>
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <label className="block text-xs font-medium text-slate-400">
               Daily Report Date
             </label>
             <input
@@ -286,21 +288,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onChange={(e) => {
                 if (e.target.value) setSelectedDate(e.target.value);
               }}
-              className="mt-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-100 focus:border-emerald-500 focus:outline-none"
+              className="mt-1.5 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-100 tabular-nums transition focus:border-emerald-500 focus:outline-none"
             />
           </div>
           <div>
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <span className="block text-xs font-medium text-slate-400">
               Quick Select
             </span>
-            <div className="mt-1 flex flex-wrap gap-1.5">
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
               {dates.map((d) => (
                 <button
                   key={d}
                   onClick={() => setSelectedDate(d)}
-                  className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition whitespace-nowrap ${
                     selectedDate === d
-                      ? 'bg-emerald-600 text-white'
+                      ? 'bg-emerald-600 text-white shadow-xs'
                       : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
                   }`}
                 >
@@ -309,9 +311,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               ))}
               <button
                 onClick={() => setSelectedDate('ALL')}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition whitespace-nowrap ${
                   selectedDate === 'ALL'
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-emerald-600 text-white shadow-xs'
                     : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
                 }`}
               >
@@ -323,28 +325,79 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         <button
           onClick={handlePrint}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-100 transition hover:bg-slate-700 whitespace-nowrap shrink-0"
         >
           <Printer className="h-3.5 w-3.5" />
           Print Report
         </button>
       </div>
 
+      {/* Executive Cash Pulse Strip */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-2xl border border-emerald-500/25 bg-slate-900 p-5">
+          <p className="text-xs font-medium text-slate-400">Net Closing Cash</p>
+          <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-emerald-400 tabular-nums">
+            PKR {formatPKR(summary.closingBalance)}
+          </p>
+          <p className="mt-1.5 truncate text-[11px] text-slate-400">
+            {summary.label}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+          <p className="text-xs font-medium text-slate-400">Total Cash Inflow</p>
+          <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-white tabular-nums">
+            PKR {formatPKR(cashInflow)}
+          </p>
+          <p className="mt-1.5 truncate text-[11px] text-slate-400 tabular-nums">
+            Debtors {formatPKR(summary.receivedFromDebtors)} · Cash Sale {formatPKR(summary.cashSales)}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+          <p className="text-xs font-medium text-slate-400">Outflows &amp; Deposits</p>
+          <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-rose-400 tabular-nums">
+            PKR {formatPKR(summary.totalOutflow)}
+          </p>
+          <p className="mt-1.5 truncate text-[11px] text-slate-400 tabular-nums">
+            Deposits {formatPKR(summary.cashDepositOnly + summary.onlineTransfers)} · Expenses {formatPKR(summary.expenses)}
+          </p>
+        </div>
+
+        <button
+          onClick={() => onNavigate('sales')}
+          className="rounded-2xl border border-slate-800 bg-slate-900 p-5 text-left transition hover:-translate-y-0.5 hover:border-slate-700 hover:bg-slate-800/40"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-400">
+              {selectedDate === 'ALL' ? 'Total Credit Sales' : 'Credit Sales (Date)'}
+            </p>
+            <ShoppingBag className="h-4 w-4 text-slate-400" />
+          </div>
+          <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-white tabular-nums">
+            PKR {formatPKR(creditSalesTotal)}
+          </p>
+          <p className="mt-1.5 truncate text-[11px] text-slate-400 tabular-nums">
+            {creditBillCount} credit {creditBillCount === 1 ? 'bill' : 'bills'} · {cashBillCount} cash {cashBillCount === 1 ? 'bill' : 'bills'}
+          </p>
+        </button>
+      </div>
+
       {/* Main Split: Daily Report Cash Formula + Activity Breakdown */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Left: Step-by-Step Daily Cash Report Equation */}
-        <div className="xl:col-span-7 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
+        <div className="xl:col-span-7 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4 sm:px-6">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+              <p className="text-xs font-semibold text-emerald-400">
                 Daily Cash Reconciliation
               </p>
-              <h2 className="mt-0.5 font-display text-lg font-bold text-white">
+              <h2 className="mt-0.5 font-display text-lg font-bold tracking-[-0.015em] text-white">
                 {summary.label}
               </h2>
             </div>
             <div className="text-right">
-              <span className="text-[11px] uppercase tracking-wider text-slate-400">
+              <span className="text-xs font-medium text-slate-400">
                 Closing Cash in Hand
               </span>
               <p className="font-mono text-xl font-bold text-emerald-400 tabular-nums">
@@ -355,7 +408,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           <div className="divide-y divide-slate-800/80">
             {/* Opening Balance */}
-            <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+            <div className="flex items-center justify-between gap-4 px-5 py-3.5 sm:px-6">
               <div>
                 <p className="text-sm font-semibold text-slate-100">Opening Balance</p>
                 <p className="text-xs text-slate-400">
@@ -370,7 +423,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             {/* + Cash Received from Debtors */}
-            <div className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-slate-800/30">
+            <div className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-slate-800/30 sm:px-6">
               <div>
                 <p className="text-sm font-semibold text-emerald-300">
                   + Cash Received from Debtors
@@ -387,7 +440,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             {/* + Cash Sales */}
-            <div className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-slate-800/30">
+            <div className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-slate-800/30 sm:px-6">
               <div>
                 <p className="text-sm font-semibold text-emerald-300">+ Cash Sale</p>
                 <p className="text-xs text-slate-400">
@@ -403,9 +456,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             {/* = Total Cash Available */}
-            <div className="flex items-center justify-between gap-4 bg-slate-950/75 px-5 py-3.5 border-y border-slate-700/80">
+            <div className="flex items-center justify-between gap-4 border-y border-slate-700/80 bg-slate-950/75 px-5 py-3.5 sm:px-6">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                <p className="text-xs font-semibold text-slate-200">
                   = Total (Opening + Debtors + Cash Sale)
                 </p>
               </div>
@@ -415,7 +468,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             {/* - Cash Deposit */}
-            <div className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-slate-800/30">
+            <div className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-slate-800/30 sm:px-6">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-rose-300">− Cash Deposit</p>
                 <p className="truncate text-xs text-slate-400">
@@ -430,7 +483,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             {/* - Online Transfers */}
-            <div className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-slate-800/30">
+            <div className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-slate-800/30 sm:px-6">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-rose-300">− Online Transfers</p>
                 <p className="truncate text-xs text-slate-400">
@@ -445,7 +498,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             {/* - Expenses */}
-            <div className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-slate-800/30">
+            <div className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-slate-800/30 sm:px-6">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-rose-300">− Expenses</p>
                 <p className="truncate text-xs text-slate-400">
@@ -461,7 +514,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
             {/* - Cash Purchases (only shown when > 0) */}
             {summary.cashPurchases > 0 && (
-              <div className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-slate-800/30">
+              <div className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-slate-800/30 sm:px-6">
                 <div>
                   <p className="text-sm font-semibold text-rose-300">− Cash Purchases (AWB)</p>
                   <p className="text-xs text-slate-400">Incoming flower shipments paid in cash</p>
@@ -473,7 +526,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             )}
 
             {/* = Net Closing Balance */}
-            <div className="flex items-center justify-between gap-4 bg-emerald-500/10 px-5 py-4 border-t-2 border-emerald-500/40">
+            <div className="flex items-center justify-between gap-4 border-t border-emerald-500/30 bg-emerald-500/10 px-5 py-4 sm:px-6">
               <div>
                 <p className="text-sm font-bold text-emerald-300">
                   = Net Closing Cash Balance
@@ -498,40 +551,40 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         {/* Right: Quick Actions + Debtor Receipts & Bank Split */}
         <div className="xl:col-span-5 space-y-6">
           {/* Quick Entry Actions */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
             <h3 className="font-display text-sm font-semibold text-white">Quick Actions</h3>
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <div className="mt-3.5 grid grid-cols-2 gap-2.5">
               <button
                 onClick={onOpenNewSale}
-                className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3 py-2.5 text-left text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
+                className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/12 px-3.5 py-2.5 text-left text-xs font-semibold text-emerald-300 transition hover:-translate-y-0.5 hover:bg-emerald-500/20"
               >
                 <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
                 <span>New Sale Bill</span>
               </button>
               <button
                 onClick={onOpenReceivePayment}
-                className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+                className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:-translate-y-0.5 hover:bg-slate-800"
               >
                 <Users className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                 <span>Debtor Receipt</span>
               </button>
               <button
                 onClick={onOpenNewDeposit}
-                className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+                className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:-translate-y-0.5 hover:bg-slate-800"
               >
                 <Landmark className="h-3.5 w-3.5 shrink-0 text-sky-400" />
                 <span>Log Deposit</span>
               </button>
               <button
                 onClick={onOpenNewExpense}
-                className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+                className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:-translate-y-0.5 hover:bg-slate-800"
               >
                 <ReceiptText className="h-3.5 w-3.5 shrink-0 text-rose-400" />
                 <span>Record Expense</span>
               </button>
               <button
                 onClick={onOpenNewKarachiShipment}
-                className="col-span-2 flex items-center justify-between rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2.5 text-left text-xs font-semibold text-sky-300 transition hover:bg-sky-500/20"
+                className="col-span-2 flex items-center justify-between rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-left text-xs font-semibold text-sky-300 transition hover:-translate-y-0.5 hover:bg-sky-500/20"
               >
                 <span className="inline-flex items-center gap-2">
                   <Truck className="h-3.5 w-3.5 shrink-0" />
@@ -543,7 +596,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
 
           {/* Itemized Debtor Receipts */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900">
+          <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
             <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
               <h3 className="font-display text-sm font-semibold text-white">
                 Cash Received from Debtors
@@ -552,14 +605,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 PKR {formatPKR(summary.receivedFromDebtors)}
               </span>
             </div>
-            <div className="divide-y divide-slate-800/80 max-h-56 overflow-y-auto">
+            <div className="max-h-56 divide-y divide-slate-800/80 overflow-y-auto">
               {scopedPayments.length > 0 ? (
                 scopedPayments.map((p) => {
                   const party = partyMap.get(p.partyId);
                   return (
                     <div
                       key={p.id}
-                      className="flex items-center justify-between gap-3 px-5 py-2.5 text-xs"
+                      className="flex items-center justify-between gap-3 px-5 py-2.5 text-xs transition hover:bg-slate-800/30"
                     >
                       <div className="min-w-0">
                         <p className="truncate font-medium text-slate-100">
@@ -590,23 +643,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
 
           {/* Deposits vs Online Transfers Split */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-sm font-semibold text-white">
                 Deposits &amp; Online Split
               </h3>
               <button
                 onClick={() => onNavigate('cash')}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 hover:text-emerald-300"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 transition hover:text-emerald-300"
               >
-                Open Cash Ledger <ArrowRight className="h-3 w-3" />
+                Open Cash Ledger <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Cash Deposit
-                </p>
+            <div className="mt-3.5 grid grid-cols-2 gap-3">
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                <p className="text-xs font-medium text-slate-400">Cash Deposit</p>
                 <p className="mt-1 font-mono text-base font-bold text-white tabular-nums">
                   {formatPKR(summary.cashDepositOnly)}
                 </p>
@@ -614,10 +665,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   {formatChannelSummary(depositBreakdown.cashByChannel)}
                 </p>
               </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Online Transfers
-                </p>
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                <p className="text-xs font-medium text-slate-400">Online Transfers</p>
                 <p className="mt-1 font-mono text-base font-bold text-white tabular-nums">
                   {formatPKR(summary.onlineTransfers)}
                 </p>
@@ -631,15 +680,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       </div>
 
       {/* Secondary Branch Snapshot Strip */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <button
           onClick={() => onNavigate('stock')}
-          className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-left transition hover:border-slate-700 hover:bg-slate-800/60"
+          className="rounded-2xl border border-slate-800 bg-slate-900 p-5 text-left transition hover:-translate-y-0.5 hover:border-slate-700 hover:bg-slate-800/40"
         >
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">
-              Flower Stock in Chiller
-            </span>
+            <span className="text-xs font-medium">Flower Stock in Chiller</span>
             <Flower2 className="h-4 w-4 text-emerald-400" />
           </div>
           <p className="mt-2 font-mono text-lg font-bold text-white tabular-nums">
@@ -650,12 +697,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         <button
           onClick={() => onNavigate('karachi')}
-          className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-left transition hover:border-slate-700 hover:bg-slate-800/60"
+          className="rounded-2xl border border-slate-800 bg-slate-900 p-5 text-left transition hover:-translate-y-0.5 hover:border-slate-700 hover:bg-slate-800/40"
         >
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">
-              Sent to Karachi
-            </span>
+            <span className="text-xs font-medium">Sent to Karachi</span>
             <Truck className="h-4 w-4 text-sky-400" />
           </div>
           <p className="mt-2 font-mono text-lg font-bold text-white tabular-nums">
@@ -668,12 +713,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         <button
           onClick={() => onNavigate('parties')}
-          className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-left transition hover:border-slate-700 hover:bg-slate-800/60"
+          className="rounded-2xl border border-slate-800 bg-slate-900 p-5 text-left transition hover:-translate-y-0.5 hover:border-slate-700 hover:bg-slate-800/40"
         >
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">
-              Party Receivables
-            </span>
+            <span className="text-xs font-medium">Party Receivables</span>
             <Users className="h-4 w-4 text-amber-400" />
           </div>
           <p className="mt-2 font-mono text-lg font-bold text-white tabular-nums">
@@ -682,24 +725,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </button>
 
         <button
-          onClick={() => onNavigate('sales')}
-          className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-left transition hover:border-slate-700 hover:bg-slate-800/60"
+          onClick={() => onNavigate('reports')}
+          className="rounded-2xl border border-slate-800 bg-slate-900 p-5 text-left transition hover:-translate-y-0.5 hover:border-slate-700 hover:bg-slate-800/40"
         >
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">
-              {selectedDate === 'ALL' ? 'Total Credit Sales' : 'Credit Sales (Date)'}
-            </span>
-            <ShoppingBag className="h-4 w-4 text-slate-300" />
+            <span className="text-xs font-medium">Reports &amp; Exports</span>
+            <Printer className="h-4 w-4 text-slate-300" />
           </div>
           <p className="mt-2 font-mono text-lg font-bold text-white tabular-nums">
-            PKR {formatPKR(creditSalesTotal)}
+            {formatNumber(dates.length)}{' '}
+            <span className="text-xs font-normal text-slate-400">
+              active {dates.length === 1 ? 'day' : 'days'}
+            </span>
           </p>
         </button>
       </div>
 
       {/* All-Dates Daily Report Comparison Table */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-4">
+      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-4 sm:px-6">
           <div>
             <h2 className="font-display text-base font-semibold text-white">
               Daily Report Summary — All Dates
@@ -768,7 +812,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               })}
             </tbody>
             <tfoot>
-              <tr className="border-t-2 border-slate-800 bg-slate-950/60 font-semibold text-white">
+              <tr className="border-t border-slate-800 bg-slate-950/60 font-semibold text-white">
                 <td className="px-4 py-3">Period Totals</td>
                 <td className="px-4 py-3 text-right font-mono tabular-nums">
                   {formatPKR(state.config.openingCashBalance)}

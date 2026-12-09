@@ -39,9 +39,9 @@ import { SYNC_SUMMARY_VARIETY_ID, isKarachiParty } from '../utils/cashLedgerSync
 import { ProofPickerField } from './ProofAttachmentControls';
 
 const inputClass =
-  'mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none';
+  'mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 transition focus:border-emerald-500 focus:outline-none';
 const selectClass =
-  'mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none';
+  'mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 transition focus:border-emerald-500 focus:outline-none';
 
 /* ==================== NEW / EDIT SALE MODAL ==================== */
 interface NewSaleModalProps {

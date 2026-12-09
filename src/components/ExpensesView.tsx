@@ -77,12 +77,12 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Category Summary Table */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900 lg:col-span-5">
-        <div className="border-b border-slate-800 px-5 py-4">
+      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 lg:col-span-5">
+        <div className="border-b border-slate-800 px-5 py-4 sm:px-6">
           <h2 className="font-display text-base font-semibold text-white">
             Expense Head Summary
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-400 tabular-nums">
             All {allCategoryTotals.length} operational expense accounts · Total PKR {formatPKR(totalExpenses)}
           </p>
         </div>
@@ -91,8 +91,8 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-800 bg-slate-950/60 text-slate-400">
-                <th className="px-4 py-2.5 font-semibold">Category</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Period Total</th>
+                <th className="px-4 py-3 font-semibold">Category</th>
+                <th className="px-4 py-3 text-right font-semibold">Period Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/80">
@@ -104,7 +104,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
                       prev === row.category ? 'ALL' : row.category
                     )
                   }
-                  className={`cursor-pointer hover:bg-slate-800/40 ${
+                  className={`cursor-pointer transition hover:bg-slate-800/40 ${
                     categoryFilter === row.category ? 'bg-emerald-500/10' : ''
                   }`}
                 >
@@ -124,8 +124,8 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
       </div>
 
       {/* Expense Ledger Entries */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900 lg:col-span-7">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
+      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 lg:col-span-7">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4 sm:px-6">
           <div>
             <h2 className="font-display text-base font-semibold text-white">
               Recorded Expense Vouchers
@@ -140,21 +140,21 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
             {categoryFilter !== 'ALL' && (
               <button
                 onClick={() => setCategoryFilter('ALL')}
-                className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap shrink-0"
+                className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800 whitespace-nowrap shrink-0"
               >
                 Clear Filter
               </button>
             )}
             <button
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 transition hover:bg-slate-700 whitespace-nowrap shrink-0"
             >
               <Printer className="h-3.5 w-3.5" />
               Print Report
             </button>
             <button
               onClick={onOpenAddExpense}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-500 whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Expense

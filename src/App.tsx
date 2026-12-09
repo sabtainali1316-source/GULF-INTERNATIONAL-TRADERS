@@ -147,7 +147,7 @@ export default function App() {
     document.documentElement.classList.toggle('dark', !isLight);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', isLight ? '#f1f5f9' : '#020617');
+      meta.setAttribute('content', isLight ? '#f5f6fa' : '#090c12');
     }
     try {
       localStorage.setItem('gulf_ledger_theme', theme);
@@ -1312,8 +1312,11 @@ export default function App() {
   if (!cloudAuthReady) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-slate-950 text-slate-100">
-        <div className="text-center">
-          <p className="font-display text-lg font-semibold text-white">
+        <div className="flex flex-col items-center text-center">
+          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-400">
+            <Loader2 className="h-5 w-5 animate-spin" />
+          </div>
+          <p className="font-display text-lg font-bold tracking-[-0.015em] text-white">
             Gulf International Traders
           </p>
           <p className="mt-1 text-xs text-slate-400">Checking Google sign-in...</p>
@@ -1364,50 +1367,76 @@ export default function App() {
 
       {/* Left Sidebar Rail */}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-40 flex h-dvh w-[min(17.5rem,84vw)] flex-col overflow-hidden border-r border-slate-800 bg-slate-900 text-slate-100 transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:translate-x-0 ${
+        className={`no-print fixed inset-y-0 left-0 z-40 flex h-dvh w-[min(17.5rem,84vw)] flex-col overflow-hidden border-r border-slate-800 bg-slate-900 text-slate-100 transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-[260px] lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-800 px-4 sm:h-16 sm:px-5">
-          <div className="min-w-0">
-            <p className="truncate font-display text-sm font-bold tracking-tight text-white">
-              {state.config.companyName}
-            </p>
-            <p className="truncate text-[11px] text-slate-400">
-              {state.config.branchName}
-            </p>
+        <div className="flex h-15 shrink-0 items-center justify-between gap-2.5 border-b border-slate-800 px-4 sm:h-16 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-400">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-4 w-4">
+                <path
+                  d="M12 3L19 7.5V16.5L12 21L5 16.5V7.5L12 3Z"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M12 7.5V16.5M8.5 10.5L12 13L15.5 10.5"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <p className="truncate font-display text-sm font-bold tracking-[-0.015em] text-white">
+                {state.config.companyName}
+              </p>
+              <p className="truncate text-[11px] font-medium text-slate-400">
+                {state.config.branchName}
+              </p>
+            </div>
           </div>
           <button
             onClick={() => setMobileMenuOpen(false)}
             aria-label="Close navigation menu"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-3 py-3 sm:py-4">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-medium transition ${
-                  active
-                    ? 'border border-emerald-500/25 bg-emerald-500/15 text-emerald-300'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
+          <p className="mb-2 px-3 text-[11px] font-medium text-slate-500">Workspace</p>
+          <div className="space-y-1">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] transition whitespace-nowrap ${
+                    active
+                      ? 'border border-emerald-500/25 bg-emerald-500/12 font-semibold text-emerald-300 shadow-xs'
+                      : 'border border-transparent font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  }`}
+                >
+                  <Icon
+                    className={`h-4 w-4 shrink-0 transition ${
+                      active ? 'text-emerald-400' : 'text-slate-400 group-hover:text-slate-200'
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </nav>
 
         <div className="shrink-0 space-y-2 border-t border-slate-800 p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:p-4">
@@ -1415,7 +1444,7 @@ export default function App() {
             type="button"
             onClick={() => void handleSaveAllData()}
             disabled={isSaving}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-500 active:scale-[0.99] disabled:opacity-60"
           >
             {isSaving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1431,7 +1460,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setShowCloudModal(true)}
-            className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+            className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition ${
               cloudUser
                 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
                 : 'border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
@@ -1453,84 +1482,87 @@ export default function App() {
           <div className="grid grid-cols-2 gap-1.5">
             <button
               onClick={handleExportBackup}
-              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2 text-[11px] font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/60 px-2.5 py-2 text-[11px] font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
             >
               <Download className="h-3.5 w-3.5 shrink-0" />
               <span>Export JSON</span>
             </button>
             <button
               onClick={() => backupInputRef.current?.click()}
-              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2 text-[11px] font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/60 px-2.5 py-2 text-[11px] font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
             >
               <Upload className="h-3.5 w-3.5 shrink-0" />
               <span>Import JSON</span>
             </button>
           </div>
-          <button
-            onClick={() =>
-              setConfirmDialog({
-                title: 'Restore December 2026 Baseline?',
-                message:
-                  'This will reset all saved changes back to the original December 1–3, 2026 ledger figures from your PDF.',
-                confirmLabel: 'Restore Seed Data',
-                onConfirm: () => {
-                  setConfirmDialog(null);
-                  void resetToDecemberSeed()
-                    .then((fresh) => {
-                      const stamped: LedgerState = {
-                        ...fresh,
-                        updatedAt: new Date().toISOString(),
-                      };
-                      setState(stamped);
-                      scheduleCloudAutoSave(stamped);
-                      showToast('Restored December 2026 baseline ledger');
-                    })
-                    .catch(() => {
-                      showToast('Failed to restore baseline ledger');
-                    });
-                },
-              })
-            }
-            className="flex w-full items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset Dec 2026 Baseline</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleCloudSignOut()}
-            disabled={cloudBusy}
-            className="flex w-full items-center gap-2 rounded-lg border border-slate-800 px-3 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/10 hover:text-rose-200 disabled:opacity-60"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign Out</span>
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() =>
+                setConfirmDialog({
+                  title: 'Restore December 2026 Baseline?',
+                  message:
+                    'This will reset all saved changes back to the original December 1–3, 2026 ledger figures from your PDF.',
+                  confirmLabel: 'Restore Seed Data',
+                  onConfirm: () => {
+                    setConfirmDialog(null);
+                    void resetToDecemberSeed()
+                      .then((fresh) => {
+                        const stamped: LedgerState = {
+                          ...fresh,
+                          updatedAt: new Date().toISOString(),
+                        };
+                        setState(stamped);
+                        scheduleCloudAutoSave(stamped);
+                        showToast('Restored December 2026 baseline ledger');
+                      })
+                      .catch(() => {
+                        showToast('Failed to restore baseline ledger');
+                      });
+                  },
+                })
+              }
+              title="Reset to December 2026 baseline data"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/60 px-2.5 py-2 text-[11px] font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
+            >
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Baseline</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCloudSignOut()}
+              disabled={cloudBusy}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 px-2.5 py-2 text-[11px] font-medium text-rose-300 transition hover:bg-rose-500/10 hover:text-rose-200 disabled:opacity-60"
+            >
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
+              <span>Sign Out</span>
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar */}
-        <header className="no-print sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/95 px-3 backdrop-blur sm:h-16 sm:gap-3 sm:px-6">
+        <header className="no-print sticky top-0 z-20 flex h-15 items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/95 px-3 backdrop-blur-xl sm:h-16 sm:gap-4 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             <button
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 lg:hidden"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700 text-slate-300 transition hover:bg-slate-800 lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
             <div className="min-w-0">
-              <h1 className="truncate font-display text-sm font-bold leading-tight text-white sm:text-lg">
+              <h1 className="truncate font-display text-sm font-bold leading-tight tracking-[-0.02em] text-white sm:text-lg">
                 {activeNavItem.label}
               </h1>
-              <p className="truncate text-[10px] font-medium text-slate-400 sm:hidden">
-                {formatDisplayDate(workingDate)} · KHI
+              <p className="truncate text-[11px] font-medium text-slate-400 sm:hidden">
+                {formatDisplayDate(workingDate)} · PKT
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <div className="hidden items-center gap-1.5 sm:flex">
               <input
                 type="date"
@@ -1544,14 +1576,14 @@ export default function App() {
                   setWorkingDate(next);
                 }}
                 title="Default entry date (synced with Karachi time · PKT)"
-                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:border-emerald-500 focus:outline-none"
+                className="rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 tabular-nums transition focus:border-emerald-500 focus:outline-none"
               />
               {workingDate !== karachiToday && (
                 <button
                   type="button"
                   onClick={() => syncKarachiClock(true)}
                   title={`Sync date to today in Karachi (${formatDisplayDate(karachiToday)})`}
-                  className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20 whitespace-nowrap"
+                  className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20 whitespace-nowrap"
                 >
                   Today
                 </button>
@@ -1560,7 +1592,7 @@ export default function App() {
             <div
               role="group"
               aria-label="Color theme"
-              className="inline-flex h-9 shrink-0 items-center rounded-lg border border-slate-700 bg-slate-950 p-0.5 sm:h-auto"
+              className="inline-flex h-9 shrink-0 items-center rounded-xl border border-slate-700 bg-slate-950 p-0.5 sm:h-auto"
             >
               <button
                 type="button"
@@ -1568,9 +1600,9 @@ export default function App() {
                 aria-pressed={theme === 'light'}
                 aria-label="Light theme"
                 title="Switch to Light theme"
-                className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition sm:px-2.5 ${
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold transition sm:px-2.5 ${
                   theme === 'light'
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -1583,9 +1615,9 @@ export default function App() {
                 aria-pressed={theme === 'dark'}
                 aria-label="Dark theme"
                 title="Switch to Dark theme"
-                className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition sm:px-2.5 ${
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold transition sm:px-2.5 ${
                   theme === 'dark'
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -1598,7 +1630,7 @@ export default function App() {
               disabled={isSaving}
               title="Save all data"
               aria-label="Save all data"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60 sm:hidden"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-60 sm:hidden"
             >
               {isSaving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1612,7 +1644,7 @@ export default function App() {
               onClick={() => setShowResetModal(true)}
               title={`Reset ${activeNavItem.label} or reset all pages`}
               aria-label="Reset ledger options"
-              className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs font-semibold text-rose-200 hover:bg-rose-500/20 whitespace-nowrap shrink-0 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
+              className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 whitespace-nowrap shrink-0 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
             >
               <RotateCcw className="h-3.5 w-3.5 text-rose-400" />
               <span className="hidden md:inline">Reset All</span>
@@ -1621,7 +1653,7 @@ export default function App() {
               onClick={() => printHandlerRef.current?.()}
               title="Print current report"
               aria-label="Print report"
-              className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
+              className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-100 transition hover:bg-slate-700 whitespace-nowrap shrink-0 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
             >
               <Printer className="h-3.5 w-3.5 text-slate-300" />
               <span className="hidden md:inline">Print Report</span>
@@ -1631,7 +1663,7 @@ export default function App() {
                 syncKarachiClock(false);
                 setShowNewSale(true);
               }}
-              className="hidden items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0 sm:inline-flex"
+              className="hidden items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-500 active:scale-[0.98] whitespace-nowrap shrink-0 sm:inline-flex"
             >
               <Plus className="h-3.5 w-3.5" />
               New Sale Bill
@@ -1640,7 +1672,7 @@ export default function App() {
         </header>
 
         {/* Active View Canvas */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-3 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] sm:p-6 sm:pb-24">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-3.5 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] sm:p-6 sm:pb-24">
           {activeTab === 'overview' && (
             <OverviewView
               state={state}
@@ -2389,7 +2421,7 @@ export default function App() {
 
       {/* Non-blocking status toast */}
       {toast && (
-        <div className="no-print fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-50 rounded-xl border border-slate-700 bg-slate-800/95 px-4 py-2.5 text-center text-xs font-medium text-white shadow-2xl backdrop-blur sm:inset-x-auto sm:bottom-24 sm:right-6 sm:max-w-sm sm:rounded-lg sm:text-left">
+        <div className="no-print fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-50 rounded-xl border border-slate-700 bg-slate-800/95 px-4 py-2.5 text-center text-xs font-medium text-white shadow-2xl backdrop-blur-md sm:inset-x-auto sm:bottom-24 sm:right-6 sm:max-w-sm sm:text-left">
           {toast}
         </div>
       )}

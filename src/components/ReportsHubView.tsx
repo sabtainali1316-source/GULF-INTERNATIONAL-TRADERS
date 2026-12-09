@@ -45,16 +45,16 @@ export const ReportsHubView: React.FC<ReportsHubViewProps> = ({
         <div
           role="tablist"
           aria-label="Reports sections"
-          className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1"
+          className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1"
         >
           <button
             type="button"
             role="tab"
             aria-selected={subTab === 'DAILY'}
             onClick={() => setSubTab('DAILY')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
               subTab === 'DAILY'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -66,9 +66,9 @@ export const ReportsHubView: React.FC<ReportsHubViewProps> = ({
             role="tab"
             aria-selected={subTab === 'MONTHLY'}
             onClick={() => setSubTab('MONTHLY')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
               subTab === 'MONTHLY'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -80,9 +80,9 @@ export const ReportsHubView: React.FC<ReportsHubViewProps> = ({
             role="tab"
             aria-selected={subTab === 'PRINT'}
             onClick={() => setSubTab('PRINT')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
               subTab === 'PRINT'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
