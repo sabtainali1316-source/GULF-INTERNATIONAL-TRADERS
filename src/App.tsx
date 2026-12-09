@@ -23,6 +23,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { BrandMark } from './components/BrandMark';
 import { CashLedgerView } from './components/CashLedgerView';
 import { CloudLoginGate } from './components/CloudLoginGate';
 import { CloudConflictInfo, CloudSaveModal } from './components/CloudSaveModal';
@@ -1374,21 +1375,7 @@ export default function App() {
         <div className="flex h-15 shrink-0 items-center justify-between gap-2.5 border-b border-slate-800 px-4 sm:h-16 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-400">
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-4 w-4">
-                <path
-                  d="M12 3L19 7.5V16.5L12 21L5 16.5V7.5L12 3Z"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M12 7.5V16.5M8.5 10.5L12 13L15.5 10.5"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <BrandMark className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <p className="truncate font-display text-sm font-bold tracking-[-0.015em] text-white">

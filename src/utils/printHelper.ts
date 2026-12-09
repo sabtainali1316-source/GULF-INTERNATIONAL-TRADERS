@@ -29,6 +29,7 @@ import {
   isWastageClaimAction,
   WastageFilterOptions,
 } from './ledgerEngine';
+import { BRAND_MARK_SVG_STRING } from '../components/BrandMark';
 
 export interface PrintDocument {
   title: string;
@@ -82,6 +83,22 @@ const PRINT_STYLES = `
     border-bottom: 2px solid #0f172a;
     padding-bottom: 12px;
     margin-bottom: 16px;
+  }
+  .header-brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .header-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #f8fafc;
+    flex-shrink: 0;
   }
   .brand { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #047857; }
   h1 { margin: 4px 0 0 0; font-size: 19px; color: #0f172a; }
@@ -209,9 +226,12 @@ function wrapPrintableDocument(
     <button class="btn" onclick="window.print()">Print / Save as PDF</button>
   </div>
   <div class="header">
-    <div>
-      <div class="brand">${escapeHtml(state.config.companyName)} · ${escapeHtml(state.config.branchName)}</div>
-      <h1>${escapeHtml(heading)}</h1>
+    <div class="header-brand-wrap">
+      <div class="header-logo">${BRAND_MARK_SVG_STRING}</div>
+      <div>
+        <div class="brand">${escapeHtml(state.config.companyName)} · ${escapeHtml(state.config.branchName)}</div>
+        <h1>${escapeHtml(heading)}</h1>
+      </div>
     </div>
     <div class="meta-right">
       <div class="meta-label">${escapeHtml(metaLabel)}</div>

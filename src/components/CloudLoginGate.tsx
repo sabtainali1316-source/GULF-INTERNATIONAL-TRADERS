@@ -7,6 +7,7 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
+import { BrandMark } from './BrandMark';
 
 interface CloudLoginGateProps {
   user: User | null;
@@ -36,24 +37,6 @@ const GoogleMark: React.FC = () => (
     <path
       fill="#4285F4"
       d="M21.4 12.2c0-.6-.1-1.1-.2-1.6H12v3.9h5.4c-.3 1.3-1.1 2.4-2.1 3.1l2.9 2.4c1.8-1.6 3.2-4.1 3.2-7.8z"
-    />
-  </svg>
-);
-
-const BrandMonogram: React.FC = () => (
-  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-5 w-5">
-    <path
-      d="M12 3L19 7.5V16.5L12 21L5 16.5V7.5L12 3Z"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M12 7.5V16.5M8.5 10.5L12 13L15.5 10.5"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
     />
   </svg>
 );
@@ -92,7 +75,7 @@ export const CloudLoginGate: React.FC<CloudLoginGateProps> = ({
             ) : isBlockedAccount ? (
               <ShieldAlert className="h-5 w-5" />
             ) : (
-              <BrandMonogram />
+              <BrandMark className="h-6 w-6" />
             )}
           </div>
           <div className="min-w-0">
