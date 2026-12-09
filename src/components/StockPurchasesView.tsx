@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Calculator,
   Check,
   Copy,
   FileText,
@@ -14,6 +15,7 @@ import {
   Truck,
 } from 'lucide-react';
 import {
+  KarachiShipment,
   LedgerState,
   PurchaseRecord,
   WastageAction,
@@ -43,16 +45,24 @@ import {
   PrintDocument,
 } from '../utils/printHelper';
 import { ProofRowButton } from './ProofAttachmentControls';
+import { StockCalculatorView } from './StockCalculatorView';
+import { KarachiShipmentsView } from './KarachiShipmentsView';
+
+export type StockPurchasesSubTab = 'STOCK' | 'PURCHASES' | 'WASTAGE' | 'CALCULATOR' | 'KARACHI';
 
 interface StockPurchasesViewProps {
   state: LedgerState;
+  workingDate: string;
+  subTab?: StockPurchasesSubTab;
+  onChangeSubTab?: (tab: StockPurchasesSubTab) => void;
   onOpenNewPurchase: () => void;
   onOpenLogWastage: () => void;
-  onOpenSendKarachi: () => void;
+  onOpenSendKarachi: (preselectVarietyId?: string) => void;
   onEditPurchase: (purchase: PurchaseRecord) => void;
   onDeletePurchase: (id: string) => void;
   onEditWastage: (entry: WastageEntry) => void;
   onDeleteWastage: (id: string) => void;
+  onDeleteKarachiShipment: (shipment: KarachiShipment) => void;
   onAttachWastageProof: (entry: WastageEntry, file: File) => Promise<void> | void;
   onViewWastageProof: (entry: WastageEntry) => void;
   onUpdateOpeningStock: (varietyId: string, openingStock: number) => void;
@@ -78,6 +88,9 @@ function getActionBadgeClass(action?: WastageAction): string {
 
 export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
   state,
+  workingDate,
+  subTab: controlledSubTab,
+  onChangeSubTab,
   onOpenNewPurchase,
   onOpenLogWastage,
   onOpenSendKarachi,
@@ -85,6 +98,7 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
   onDeletePurchase,
   onEditWastage,
   onDeleteWastage,
+  onDeleteKarachiShipment,
   onAttachWastageProof,
   onViewWastageProof,
   onUpdateOpeningStock,
@@ -92,7 +106,12 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
   registerPrintHandler,
   onNotify,
 }) => {
-  const [subTab, setSubTab] = useState<'STOCK' | 'PURCHASES' | 'WASTAGE'>('STOCK');
+  const [internalSubTab, setInternalSubTab] = useState<StockPurchasesSubTab>('STOCK');
+  const subTab = controlledSubTab ?? internalSubTab;
+  const setSubTab = (next: StockPurchasesSubTab) => {
+    setInternalSubTab(next);
+    onChangeSubTab?.(next);
+  };
   const [dateFilter, setDateFilter] = useState<string>('ALL');
   const [editingOpeningId, setEditingOpeningId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState<string>('0');
@@ -197,8 +216,9 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
   }, [subTab, handlePrintWastage, handlePrintStock]);
 
   useEffect(() => {
+    if (subTab === 'CALCULATOR' || subTab === 'KARACHI') return;
     registerPrintHandler(handleHeaderPrint);
-  }, [registerPrintHandler, handleHeaderPrint]);
+  }, [subTab, registerPrintHandler, handleHeaderPrint]);
 
   const dates = getAllActiveDates(state);
   const stockRows = computeStockReconciliation(
@@ -383,7 +403,7 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-1">
+        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1">
           <button
             onClick={() => setSubTab('STOCK')}
             className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
@@ -414,38 +434,62 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
           >
             Wastage Log ({state.wastage.length})
           </button>
+          <button
+            onClick={() => setSubTab('CALCULATOR')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+              subTab === 'CALCULATOR'
+                ? 'bg-emerald-600 text-white'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Calculator className="h-3.5 w-3.5" />
+            Stock Calculator
+          </button>
+          <button
+            onClick={() => setSubTab('KARACHI')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+              subTab === 'KARACHI'
+                ? 'bg-emerald-600 text-white'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Truck className="h-3.5 w-3.5" />
+            Shipments to Karachi ({(state.karachiShipments || []).length})
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={handleHeaderPrint}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            {subTab === 'WASTAGE' ? 'Print Wastage Log' : 'Print Report'}
-          </button>
-          <button
-            onClick={onOpenSendKarachi}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-slate-800 whitespace-nowrap shrink-0"
-          >
-            <Truck className="h-3.5 w-3.5 text-sky-400" />
-            Send to Karachi
-          </button>
-          <button
-            onClick={onOpenLogWastage}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0"
-          >
-            <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-            Log Wastage
-          </button>
-          <button
-            onClick={onOpenNewPurchase}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0"
-          >
-            <PackagePlus className="h-3.5 w-3.5" />
-            Log AWB Purchase
-          </button>
-        </div>
+        {subTab !== 'CALCULATOR' && subTab !== 'KARACHI' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleHeaderPrint}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap shrink-0"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              {subTab === 'WASTAGE' ? 'Print Wastage Log' : 'Print Report'}
+            </button>
+            <button
+              onClick={() => onOpenSendKarachi()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              <Truck className="h-3.5 w-3.5 text-sky-400" />
+              Send to Karachi
+            </button>
+            <button
+              onClick={onOpenLogWastage}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+              Log Wastage
+            </button>
+            <button
+              onClick={onOpenNewPurchase}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0"
+            >
+              <PackagePlus className="h-3.5 w-3.5" />
+              Log AWB Purchase
+            </button>
+          </div>
+        )}
       </div>
 
       {subTab === 'STOCK' && (
@@ -1152,6 +1196,26 @@ export const StockPurchasesView: React.FC<StockPurchasesViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {subTab === 'CALCULATOR' && (
+        <StockCalculatorView
+          state={state}
+          workingDate={workingDate}
+          onNotify={(msg) => onNotify?.(msg)}
+          onPrintReport={onPrintReport}
+          registerPrintHandler={registerPrintHandler}
+        />
+      )}
+
+      {subTab === 'KARACHI' && (
+        <KarachiShipmentsView
+          state={state}
+          onOpenNewShipment={(varietyId) => onOpenSendKarachi(varietyId)}
+          onDeleteShipment={onDeleteKarachiShipment}
+          onPrintReport={onPrintReport}
+          registerPrintHandler={registerPrintHandler}
+        />
       )}
     </div>
   );

@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
-  Calculator,
-  CalendarRange,
   Check,
   Cloud,
   Download,
@@ -21,7 +19,6 @@ import {
   Save,
   ShoppingBag,
   Sun,
-  Truck,
   Upload,
   Users,
   X,
@@ -29,10 +26,8 @@ import {
 import { CashLedgerView } from './components/CashLedgerView';
 import { CloudLoginGate } from './components/CloudLoginGate';
 import { CloudConflictInfo, CloudSaveModal } from './components/CloudSaveModal';
-import { DailyReportView } from './components/DailyReportView';
 import { ExpensesView } from './components/ExpensesView';
 import { FloatingQuickActions } from './components/FloatingQuickActions';
-import { KarachiShipmentsView } from './components/KarachiShipmentsView';
 import {
   AddPartyModal,
   ConfirmActionModal,
@@ -44,16 +39,14 @@ import {
   NewWastageModal,
   ReceivePaymentModal,
 } from './components/Modals';
-import { MonthlyReportView } from './components/MonthlyReportView';
 import { OverviewView } from './components/OverviewView';
 import { PartiesView } from './components/PartiesView';
-import { PrintCenterView } from './components/PrintCenterView';
 import { PrintPreviewModal } from './components/PrintPreviewModal';
 import { ProofViewerModal, ProofViewerTarget } from './components/ProofAttachmentControls';
+import { ReportsHubView, ReportsSubTab } from './components/ReportsHubView';
 import { ResetAction, ResetLedgerModal } from './components/ResetLedgerModal';
 import { SalesRegisterView } from './components/SalesRegisterView';
-import { StockCalculatorView } from './components/StockCalculatorView';
-import { StockPurchasesView } from './components/StockPurchasesView';
+import { StockPurchasesSubTab, StockPurchasesView } from './components/StockPurchasesView';
 import { DECEMBER_2026_SEED } from './data/december2026Seed';
 import { formatCloudErrorMessage } from './firebase';
 import {
@@ -107,12 +100,8 @@ type NavTab =
   | 'sales'
   | 'parties'
   | 'stock'
-  | 'stock_calculator'
-  | 'karachi'
   | 'expenses'
-  | 'reports'
-  | 'monthly'
-  | 'print';
+  | 'reports';
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -120,12 +109,8 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ classN
   { id: 'sales', label: 'Sales & Billing', icon: ShoppingBag },
   { id: 'parties', label: 'Parties & Debtors', icon: Users },
   { id: 'stock', label: 'Stock & Purchases', icon: Flower2 },
-  { id: 'stock_calculator', label: 'Stock Calculator', icon: Calculator },
-  { id: 'karachi', label: 'Shipments to Karachi', icon: Truck },
   { id: 'expenses', label: 'Expenses', icon: ReceiptText },
-  { id: 'reports', label: 'Daily Report & CSV', icon: FileSpreadsheet },
-  { id: 'monthly', label: 'Monthly Report', icon: CalendarRange },
-  { id: 'print', label: 'Print Reports', icon: Printer },
+  { id: 'reports', label: 'Reports', icon: FileSpreadsheet },
 ];
 
 export default function App() {
@@ -135,6 +120,8 @@ export default function App() {
   const [authBootstrapAttempt, setAuthBootstrapAttempt] = useState(0);
   const explicitSignInRef = useRef(false);
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [stockSubTab, setStockSubTab] = useState<StockPurchasesSubTab>('STOCK');
+  const [reportsSubTab, setReportsSubTab] = useState<ReportsSubTab>('DAILY');
   const [karachiToday, setKarachiToday] = useState<string>(() => getKarachiTodayIso());
   const [workingDate, setWorkingDate] = useState<string>(() => getKarachiTodayIso());
   const userPinnedDateRef = useRef(false);
@@ -1657,7 +1644,16 @@ export default function App() {
           {activeTab === 'overview' && (
             <OverviewView
               state={state}
-              onNavigate={(tab) => setActiveTab(tab)}
+              onNavigate={(tab) => {
+                if (tab === 'karachi') {
+                  setActiveTab('stock');
+                  setStockSubTab('KARACHI');
+                } else {
+                  if (tab === 'stock') setStockSubTab('STOCK');
+                  if (tab === 'reports') setReportsSubTab('DAILY');
+                  setActiveTab(tab);
+                }
+              }}
               onOpenNewSale={() => setShowNewSale(true)}
               onOpenReceivePayment={() => setPaymentModalPartyId('')}
               onOpenNewDeposit={() => setShowNewDeposit(true)}
@@ -1811,9 +1807,12 @@ export default function App() {
           {activeTab === 'stock' && (
             <StockPurchasesView
               state={state}
+              workingDate={workingDate}
+              subTab={stockSubTab}
+              onChangeSubTab={setStockSubTab}
               onOpenNewPurchase={() => setShowNewPurchase(true)}
               onOpenLogWastage={() => setShowLogWastage(true)}
-              onOpenSendKarachi={() => setKarachiModalVarietyId('')}
+              onOpenSendKarachi={(varietyId) => setKarachiModalVarietyId(varietyId ?? '')}
               onEditPurchase={(purchase) => setEditingPurchase(purchase)}
               onDeletePurchase={(id) =>
                 setConfirmDialog({
@@ -1852,40 +1851,7 @@ export default function App() {
                   },
                 })
               }
-              onAttachWastageProof={attachWastageProof}
-              onViewWastageProof={viewWastageProof}
-              onUpdateOpeningStock={(varietyId, openingStock) =>
-                commitState(
-                  (prev) => ({
-                    ...prev,
-                    varieties: prev.varieties.map((v) =>
-                      v.id === varietyId ? { ...v, openingStock } : v
-                    ),
-                  }),
-                  'Opening stock updated'
-                )
-              }
-              onPrintReport={openPrintReport}
-              registerPrintHandler={registerPrintHandler}
-              onNotify={showToast}
-            />
-          )}
-
-          {activeTab === 'stock_calculator' && (
-            <StockCalculatorView
-              state={state}
-              workingDate={workingDate}
-              onNotify={showToast}
-              onPrintReport={openPrintReport}
-              registerPrintHandler={registerPrintHandler}
-            />
-          )}
-
-          {activeTab === 'karachi' && (
-            <KarachiShipmentsView
-              state={state}
-              onOpenNewShipment={(varietyId) => setKarachiModalVarietyId(varietyId ?? '')}
-              onDeleteShipment={(shipment: KarachiShipment) =>
+              onDeleteKarachiShipment={(shipment: KarachiShipment) =>
                 setConfirmDialog({
                   title: `Delete Karachi Shipment ${shipment.referenceNo}?`,
                   message: shipment.linkedExpenseId
@@ -1913,8 +1879,22 @@ export default function App() {
                   },
                 })
               }
+              onAttachWastageProof={attachWastageProof}
+              onViewWastageProof={viewWastageProof}
+              onUpdateOpeningStock={(varietyId, openingStock) =>
+                commitState(
+                  (prev) => ({
+                    ...prev,
+                    varieties: prev.varieties.map((v) =>
+                      v.id === varietyId ? { ...v, openingStock } : v
+                    ),
+                  }),
+                  'Opening stock updated'
+                )
+              }
               onPrintReport={openPrintReport}
               registerPrintHandler={registerPrintHandler}
+              onNotify={showToast}
             />
           )}
 
@@ -1950,32 +1930,17 @@ export default function App() {
           )}
 
           {activeTab === 'reports' && (
-            <DailyReportView
+            <ReportsHubView
               state={state}
+              defaultDate={workingDate}
+              subTab={reportsSubTab}
+              onChangeSubTab={setReportsSubTab}
               onApplyImport={(nextState, summary: CsvImportSummary) => {
                 commitState(
                   () => nextState,
                   `Imported CSV (${summary.depositsImported} deposits, ${summary.cashSalesImported} cash sales, ${summary.debitEntriesImported} debit entries)`
                 );
               }}
-              onPrintReport={openPrintReport}
-              registerPrintHandler={registerPrintHandler}
-            />
-          )}
-
-          {activeTab === 'monthly' && (
-            <MonthlyReportView
-              state={state}
-              defaultDate={workingDate}
-              onPrintReport={openPrintReport}
-              registerPrintHandler={registerPrintHandler}
-            />
-          )}
-
-          {activeTab === 'print' && (
-            <PrintCenterView
-              state={state}
-              defaultDate={workingDate}
               onExportJsonBackup={handleExportBackup}
               onPrintReport={openPrintReport}
               registerPrintHandler={registerPrintHandler}
@@ -2291,8 +2256,30 @@ export default function App() {
 
       {showResetModal && (
         <ResetLedgerModal
-          activeTab={activeTab}
-          activeTabLabel={activeNavItem.label}
+          activeTab={
+            activeTab === 'stock' && stockSubTab === 'KARACHI'
+              ? 'karachi'
+              : activeTab === 'stock' && stockSubTab === 'CALCULATOR'
+                ? 'stock_calculator'
+                : activeTab === 'reports' && reportsSubTab === 'MONTHLY'
+                  ? 'monthly'
+                  : activeTab === 'reports' && reportsSubTab === 'PRINT'
+                    ? 'print'
+                    : activeTab
+          }
+          activeTabLabel={
+            activeTab === 'stock' && stockSubTab === 'KARACHI'
+              ? 'Shipments to Karachi'
+              : activeTab === 'stock' && stockSubTab === 'CALCULATOR'
+                ? 'Stock Calculator'
+                : activeTab === 'reports' && reportsSubTab === 'MONTHLY'
+                  ? 'Monthly Report'
+                  : activeTab === 'reports' && reportsSubTab === 'PRINT'
+                    ? 'Print Reports'
+                    : activeTab === 'reports'
+                      ? 'Daily Report & CSV'
+                      : activeNavItem.label
+          }
           state={state}
           defaultDate={workingDate}
           onExportBackup={handleExportBackup}
